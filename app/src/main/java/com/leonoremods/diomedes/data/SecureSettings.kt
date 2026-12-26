@@ -11,6 +11,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+const val OPENROUTER_URL = "https://openrouter.ai/api/v1"
+
 data class AiSettings(
     val apiKey: String = "",
     val baseUrl: String = "https://api.thirtystore.com/v1",
@@ -19,7 +21,23 @@ data class AiSettings(
     val voiceProvider: String = "android",
     val elevenLabsApiKey: String = "",
     val elevenLabsVoiceId: String = "",
-    val elevenLabsModelId: String = "eleven_multilingual_v2",
+    val elevenLabsModelId: String = "eleven_v4_turbo",
+    val sttProvider: String = "android",
+    val sttApiKey: String = "",
+    val sttModelId: String = "fish-audio/transcribe-2-pro:free",
+    val sttFallbackModelId: String = "",
+    val sttBaseUrl: String = "",
+    val sttLanguage: String = "id",
+    val ttsApiKey: String = "",
+    val ttsModelId: String = "fish-audio/s3-pro:free",
+    val ttsFallbackModelId: String = "fish-audio/s2.1-pro-free:free",
+    val ttsVoiceId: String = "",
+    val ttsBaseUrl: String = "",
+    val ttsSpeed: Float = 1f,
+    val wakePhrase: String = "hey diomedes",
+    val wakeAliases: String = "hey dio meads, hey dio medes, hey dio me these",
+    val wakeSensitivity: Float = 0.6f,
+    val automationEnabled: Boolean = false,
     val speakReplies: Boolean = true,
     val enableAiActions: Boolean = true
 )
@@ -31,36 +49,59 @@ class SecureSettings(context: Context) {
     fun load(): AiSettings {
         val encrypted = prefs.getString("settings", null) ?: return AiSettings()
         return try {
-            val json = JSONObject(decrypt(encrypted))
+            val j = JSONObject(decrypt(encrypted))
+            val d = AiSettings()
+            fun s(key: String, fallback: String) = j.optString(key, fallback)
+            fun f(key: String, fallback: Float) = j.optDouble(key, fallback.toDouble()).toFloat()
+            // v0.3.0 stored STT providers that had no adapter; reset those to safe values.
+            val sttOk = s("sttProvider", d.sttProvider) in listOf("android", "openrouter", "custom")
             AiSettings(
-                apiKey = json.optString("apiKey"),
-                baseUrl = json.optString("baseUrl", AiSettings().baseUrl),
-                model = json.optString("model", AiSettings().model),
-                systemPrompt = json.optString("systemPrompt", AiSettings().systemPrompt),
-                voiceProvider = json.optString("voiceProvider", "android"),
-                elevenLabsApiKey = json.optString("elevenLabsApiKey"),
-                elevenLabsVoiceId = json.optString("elevenLabsVoiceId"),
-                elevenLabsModelId = json.optString("elevenLabsModelId", "eleven_multilingual_v2"),
-                speakReplies = json.optBoolean("speakReplies", true),
-                enableAiActions = json.optBoolean("enableAiActions", true)
+                apiKey = s("apiKey", ""),
+                baseUrl = s("baseUrl", d.baseUrl),
+                model = s("model", d.model),
+                systemPrompt = s("systemPrompt", d.systemPrompt),
+                voiceProvider = s("voiceProvider", d.voiceProvider),
+                elevenLabsApiKey = s("elevenLabsApiKey", ""),
+                elevenLabsVoiceId = s("elevenLabsVoiceId", ""),
+                elevenLabsModelId = s("elevenLabsModelId", d.elevenLabsModelId),
+                sttProvider = if (sttOk) s("sttProvider", d.sttProvider) else d.sttProvider,
+                sttApiKey = if (sttOk) s("sttApiKey", "") else "",
+                sttModelId = s("sttModelId", d.sttModelId).let { if (it == "scribe_v3_live") d.sttModelId else it },
+                sttFallbackModelId = s("sttFallbackModelId", ""),
+                sttBaseUrl = if (sttOk) s("sttBaseUrl", "") else "",
+                sttLanguage = s("sttLanguage", d.sttLanguage),
+                ttsApiKey = s("ttsApiKey", ""),
+                ttsModelId = s("ttsModelId", d.ttsModelId),
+                ttsFallbackModelId = s("ttsFallbackModelId", d.ttsFallbackModelId),
+                ttsVoiceId = s("ttsVoiceId", ""),
+                ttsBaseUrl = s("ttsBaseUrl", ""),
+                ttsSpeed = f("ttsSpeed", 1f),
+                wakePhrase = s("wakePhrase", d.wakePhrase),
+                wakeAliases = s("wakeAliases", d.wakeAliases),
+                wakeSensitivity = f("wakeSensitivity", d.wakeSensitivity),
+                automationEnabled = j.optBoolean("automationEnabled", false),
+                speakReplies = j.optBoolean("speakReplies", true),
+                enableAiActions = j.optBoolean("enableAiActions", true)
             )
         } catch (_: Exception) { AiSettings() }
     }
 
-    fun save(settings: AiSettings) {
-        val json = JSONObject().apply {
-            put("apiKey", settings.apiKey)
-            put("baseUrl", settings.baseUrl)
-            put("model", settings.model)
-            put("systemPrompt", settings.systemPrompt)
-            put("voiceProvider", settings.voiceProvider)
-            put("elevenLabsApiKey", settings.elevenLabsApiKey)
-            put("elevenLabsVoiceId", settings.elevenLabsVoiceId)
-            put("elevenLabsModelId", settings.elevenLabsModelId)
-            put("speakReplies", settings.speakReplies)
-            put("enableAiActions", settings.enableAiActions)
-        }.toString()
-        prefs.edit().putString("settings", encrypt(json)).apply()
+    fun save(v: AiSettings) {
+        val j = JSONObject()
+        mapOf(
+            "apiKey" to v.apiKey, "baseUrl" to v.baseUrl, "model" to v.model, "systemPrompt" to v.systemPrompt,
+            "voiceProvider" to v.voiceProvider, "elevenLabsApiKey" to v.elevenLabsApiKey,
+            "elevenLabsVoiceId" to v.elevenLabsVoiceId, "elevenLabsModelId" to v.elevenLabsModelId,
+            "sttProvider" to v.sttProvider, "sttApiKey" to v.sttApiKey, "sttModelId" to v.sttModelId,
+            "sttFallbackModelId" to v.sttFallbackModelId, "sttBaseUrl" to v.sttBaseUrl, "sttLanguage" to v.sttLanguage,
+            "ttsApiKey" to v.ttsApiKey, "ttsModelId" to v.ttsModelId, "ttsFallbackModelId" to v.ttsFallbackModelId,
+            "ttsVoiceId" to v.ttsVoiceId, "ttsBaseUrl" to v.ttsBaseUrl, "wakePhrase" to v.wakePhrase,
+            "wakeAliases" to v.wakeAliases
+        ).forEach { (key, value) -> j.put(key, value) }
+        j.put("ttsSpeed", v.ttsSpeed.toDouble()).put("wakeSensitivity", v.wakeSensitivity.toDouble())
+        j.put("automationEnabled", v.automationEnabled).put("speakReplies", v.speakReplies)
+        j.put("enableAiActions", v.enableAiActions)
+        prefs.edit().putString("settings", encrypt(j.toString())).apply()
     }
 
     private fun key(): SecretKey {

@@ -1,6 +1,7 @@
 package com.leonoremods.diomedes.ui
 
-import android.content.Context
+import android.content.Intent
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -20,13 +21,15 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.*
 import com.leonoremods.diomedes.actions.DeviceActions
 import com.leonoremods.diomedes.data.*
 import com.leonoremods.diomedes.voice.VoiceController
-import com.leonoremods.diomedes.voice.ElevenLabsSpeaker
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import com.leonoremods.diomedes.core.Assistant
+import com.leonoremods.diomedes.voice.tts.Speaker
+import com.leonoremods.diomedes.voice.service.VoiceStandbyService
 
 private val Red = Color(0xFFFF354B)
 private val DeepRed = Color(0xFF8E1022)
@@ -43,41 +46,29 @@ fun DiomedesApp(
         var tab by remember { mutableStateOf("Home") }
         var config by remember { mutableStateOf(settings.load()) }
         var showSettings by remember { mutableStateOf(false) }
-        var voiceStatus by remember { mutableStateOf("SYSTEM READY") }
-        var wakeActive by remember { mutableStateOf(false) }
+        val voiceStatus by Assistant.status.collectAsState()
+        val wakeActive by Assistant.standby.collectAsState()
+        val messages by Assistant.messages.collectAsState()
+        val busy by Assistant.busy.collectAsState()
         val context = LocalContext.current
         val repo = remember { ChatRepository() }
         val scope = rememberCoroutineScope()
         val actions = remember { DeviceActions(context) }
-        val elevenSpeaker = remember { ElevenLabsSpeaker(context) }
-        var messages by remember { mutableStateOf(listOf(ChatMessage("assistant", "Diomedes online. Sistem siap menerima perintah."))) }
-        var busy by remember { mutableStateOf(false) }
+        val speaker = remember { Speaker(context) }
 
         fun send(text: String) {
             if (text.isBlank() || busy) return
-            messages = messages + ChatMessage("user", text)
-            busy = true
             scope.launch {
-                try {
-                    val answer = repo.send(config, messages) { toolName, args ->
-                        actions.executeTool(toolName, args)
-                    }
-                    messages = messages + ChatMessage("assistant", answer)
-                    if (config.speakReplies) {
-                        if (config.voiceProvider == "elevenlabs") {
-                            try {
-                                elevenSpeaker.speak(answer, config.elevenLabsApiKey, config.elevenLabsVoiceId, config.elevenLabsModelId)
-                            } catch (voiceError: Exception) {
-                                voiceStatus = "ELEVENLABS ERROR: ${voiceError.message}".take(100)
-                                voiceController.speak(answer.take(700))
-                            }
-                        } else voiceController.speak(answer.take(700))
-                    }
-                } catch (e: Exception) {
-                    messages = messages + ChatMessage("assistant", "Koneksi gagal: ${e.message}")
-                } finally { busy = false }
+                val answer = Assistant.ask(context, text, config)
+                if (config.speakReplies) {
+                    try { speaker.speak(answer, config) }
+                    catch (e: CancellationException) { throw e }
+                    catch (e: Exception) { Assistant.status.value = e.message.orEmpty().take(100) }
+                }
             }
         }
+
+        fun service(action: String) = Intent(context, VoiceStandbyService::class.java).setAction(action)
 
         Scaffold(
             containerColor = Color(0xFF08080B),
@@ -127,20 +118,17 @@ fun DiomedesApp(
                 "Home" -> HomeScreen(
                     Modifier.padding(padding), voiceStatus, wakeActive,
                     onTalk = {
+                        speaker.stop()
                         if (!audioPermissionGranted) requestAudioPermission()
-                        else voiceController.listenOnce({ send(it); voiceStatus = "COMMAND RECEIVED" }, { voiceStatus = it.uppercase() })
+                        else if (wakeActive) context.startService(service(VoiceStandbyService.ACTION_TALK))
+                        else voiceController.listenOnce({ send(it) }, { Assistant.status.value = it.uppercase() })
                     },
                     onWake = {
                         if (!audioPermissionGranted) requestAudioPermission()
+                        else if (wakeActive) context.stopService(service(VoiceStandbyService.ACTION_STOP))
                         else {
-                            if (wakeActive) { voiceController.stop(); wakeActive = false; voiceStatus = "WAKE WORD OFF" }
-                            else {
-                                wakeActive = true
-                                voiceController.startForegroundWake(
-                                    onWake = { voiceStatus = "WAKE WORD DETECTED"; voiceController.listenOnce({ send(it) }, { voiceStatus = it.uppercase() }) },
-                                    onState = { voiceStatus = it.uppercase() }
-                                )
-                            }
+                            try { ContextCompat.startForegroundService(context, service(VoiceStandbyService.ACTION_START)) }
+                            catch (e: Exception) { Assistant.status.value = "SERVICE ERROR: ${e.message}".take(80) }
                         }
                     },
                     onChat = { tab = "Chat" }
@@ -152,7 +140,7 @@ fun DiomedesApp(
         }
 
         DisposableEffect(Unit) {
-            onDispose { elevenSpeaker.release() }
+            onDispose { speaker.release() }
         }
 
         if (showSettings) {
@@ -215,7 +203,7 @@ private fun HomeScreen(
             Spacer(Modifier.width(8.dp))
             Text(if (wakeActive) "DISABLE HEY DIOMEDES" else "ENABLE HEY DIOMEDES")
         }
-        Text("Wake phrase prototype aktif hanya saat aplikasi terbuka.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
+        Text("Wake word diproses lokal (Vosk). Download modelnya dulu di Settings.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
         TextButton(onClick = onChat) { Text("Open AI Chat  →", color = Red) }
         Spacer(Modifier.height(18.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -267,7 +255,7 @@ private fun ChatScreen(modifier: Modifier, messages: List<ChatMessage>, busy: Bo
 private fun ControlScreen(modifier: Modifier, actions: DeviceActions) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
         Text("DEVICE CONTROL", fontWeight = FontWeight.Black, letterSpacing = 2.sp, fontSize = 17.sp)
-        Text("Aksi lokal yang tersedia di prototype.", color = Muted, fontSize = 12.sp)
+        Text("Aksi lokal yang tersedia.", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(16.dp))
         var result by remember { mutableStateOf("Pilih aksi untuk menjalankan kontrol perangkat.") }
         val controls = listOf(
@@ -290,7 +278,7 @@ private fun ControlScreen(modifier: Modifier, actions: DeviceActions) {
         Spacer(Modifier.height(12.dp))
         Text(result, color = Color(0xFFFFA0A8), modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF211318)).padding(14.dp))
         Spacer(Modifier.height(12.dp))
-        Text("Kontrol lebih luas seperti tap/swipe lintas aplikasi memerlukan Accessibility Service yang diaktifkan manual dan akan ditambahkan setelah fondasi ini stabil.", color = Muted, fontSize = 11.sp)
+        Text("Scroll, tap, dan ketik lintas aplikasi: aktifkan Accessibility Service di Settings, lalu minta lewat suara atau chat.", color = Muted, fontSize = 11.sp)
     }
 }
 
@@ -302,95 +290,6 @@ private fun MemoryScreen(modifier: Modifier, settings: AiSettings) {
         Text("System prompt", color = Red, fontWeight = FontWeight.Bold)
         Text(settings.systemPrompt, color = Muted, fontSize = 13.sp)
         Spacer(Modifier.height(16.dp))
-        Text("Diomedes v0.2 menyimpan kredensial ThirtyStore dan ElevenLabs secara terenkripsi menggunakan Android Keystore. Riwayat chat masih berada di memori sesi.", color = Muted, fontSize = 12.sp)
+        Text("Semua API key disimpan terenkripsi dengan Android Keystore. Riwayat chat hanya di memori sesi.", color = Muted, fontSize = 12.sp)
     }
-}
-
-@Composable
-private fun SettingsDialog(
-    current: AiSettings, onDismiss: () -> Unit, onSave: (AiSettings) -> Unit, repository: ChatRepository
-) {
-    var key by remember { mutableStateOf(current.apiKey) }
-    var base by remember { mutableStateOf(current.baseUrl) }
-    var model by remember { mutableStateOf(current.model) }
-    var prompt by remember { mutableStateOf(current.systemPrompt) }
-    var voiceProvider by remember { mutableStateOf(current.voiceProvider) }
-    var elevenKey by remember { mutableStateOf(current.elevenLabsApiKey) }
-    var voiceId by remember { mutableStateOf(current.elevenLabsVoiceId) }
-    var elevenModel by remember { mutableStateOf(current.elevenLabsModelId) }
-    var speakReplies by remember { mutableStateOf(current.speakReplies) }
-    var enableActions by remember { mutableStateOf(current.enableAiActions) }
-    var models by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
-    var status by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("DIOMEDES SETTINGS", fontWeight = FontWeight.Black) },
-        text = {
-            Column(Modifier.heightIn(max = 540.dp).verticalScroll(rememberScrollState())) {
-                Text("AI PROVIDER · THIRTYSTORE", color = Red, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                OutlinedTextField(key, { key = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), label = { Text("ThirtyStore API Key") })
-                OutlinedTextField(base, { base = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Base URL") })
-                OutlinedTextField(model, { model = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Model ID") })
-                OutlinedButton(
-                    onClick = {
-                        loading = true
-                        scope.launch {
-                            try {
-                                models = repository.listModels(AiSettings(apiKey = key, baseUrl = base, model = model))
-                                status = "Ditemukan ${models.size} model."
-                            } catch (e: Exception) { status = e.message ?: "Gagal memuat model." }
-                            loading = false
-                        }
-                    }, enabled = !loading, modifier = Modifier.fillMaxWidth()
-                ) { Text(if (loading) "Memuat…" else "Muat daftar model") }
-                models.take(40).forEach { (name, id) ->
-                    TextButton(onClick = { model = id }, modifier = Modifier.fillMaxWidth()) {
-                        Text("$name · $id", fontSize = 10.sp)
-                    }
-                }
-                if (status.isNotBlank()) Text(status, color = Red, fontSize = 11.sp)
-                HorizontalDivider(Modifier.padding(vertical = 12.dp), color = Color(0xFF3A252B))
-                Text("VOICE ENGINE", color = Red, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text("Pilih mesin suara untuk membacakan jawaban AI.", color = Muted, fontSize = 10.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilterChip(selected = voiceProvider == "android", onClick = { voiceProvider = "android" }, label = { Text("Android TTS") })
-                    FilterChip(selected = voiceProvider == "elevenlabs", onClick = { voiceProvider = "elevenlabs" }, label = { Text("ElevenLabs") })
-                }
-                if (voiceProvider == "elevenlabs") {
-                    OutlinedTextField(elevenKey, { elevenKey = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), label = { Text("ElevenLabs API Key") })
-                    OutlinedTextField(voiceId, { voiceId = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Voice ID") })
-                    OutlinedTextField(elevenModel, { elevenModel = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("TTS Model ID") })
-                    Text("Ambil API key dan Voice ID dari dashboard ElevenLabs. Penggunaan API mengikuti kuota dan paket akunmu; jangan anggap gratis tanpa mengecek dashboard.", color = Muted, fontSize = 10.sp)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = speakReplies, onCheckedChange = { speakReplies = it })
-                    Text("Bacakan balasan AI", fontSize = 12.sp)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = enableActions, onCheckedChange = { enableActions = it })
-                    Text("Izinkan AI memanggil tool perangkat", fontSize = 12.sp)
-                }
-                HorizontalDivider(Modifier.padding(vertical = 12.dp), color = Color(0xFF3A252B))
-                Text("PERSONALITY", color = Red, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                OutlinedTextField(prompt, { prompt = it }, modifier = Modifier.fillMaxWidth(), label = { Text("System prompt") }, minLines = 3)
-                Text("Semua API key disimpan terenkripsi menggunakan Android Keystore. Key tidak dimasukkan ke source code atau GitHub Actions.", color = Muted, fontSize = 10.sp)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                onSave(AiSettings(
-                    apiKey = key.trim(), baseUrl = base.trim().trimEnd('/'), model = model.trim(),
-                    systemPrompt = prompt.trim(), voiceProvider = voiceProvider,
-                    elevenLabsApiKey = elevenKey.trim(), elevenLabsVoiceId = voiceId.trim(),
-                    elevenLabsModelId = elevenModel.trim(), speakReplies = speakReplies,
-                    enableAiActions = enableActions
-                ))
-            }) { Text("SAVE", color = Red) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL") } },
-        containerColor = Color(0xFF17151A)
-    )
 }

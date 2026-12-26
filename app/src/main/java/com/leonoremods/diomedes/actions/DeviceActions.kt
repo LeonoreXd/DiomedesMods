@@ -18,6 +18,8 @@ class DeviceActions(private val context: Context) {
             normalized.startsWith("open_app:") -> openApp(command.substringAfter(":").trim())
             normalized == "flashlight:on" -> flashlight(true)
             normalized == "flashlight:off" -> flashlight(false)
+            normalized == "volume:up" -> stepVolume(AudioManager.ADJUST_RAISE)
+            normalized == "volume:down" -> stepVolume(AudioManager.ADJUST_LOWER)
             normalized.startsWith("volume:") -> setVolume(command.substringAfter(":").trim().toIntOrNull() ?: 50)
             normalized == "open_settings" -> openSettings()
             normalized == "time_now" -> localTime()
@@ -67,6 +69,12 @@ class DeviceActions(private val context: Context) {
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, level, 0)
         "Volume media diatur ke $percent%."
     } catch (e: Exception) { "Gagal mengatur volume: ${e.message}" }
+
+    private fun stepVolume(direction: Int): String {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
+        return "Volume media diubah."
+    }
 
     private fun openSettings(): String = try {
         context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

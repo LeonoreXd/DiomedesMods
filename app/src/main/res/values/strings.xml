@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Diomedes Mods</string>
+    <string name="accessibility_description">Diomedes memakai layanan ini untuk membuka aplikasi, scroll, tap, mengetik, dan membaca teks layar atas perintahmu. Teks layar yang diminta dikirim ke penyedia AI yang kamu atur.</string>
 </resources>

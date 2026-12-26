@@ -1,6 +1,9 @@
 package com.leonoremods.diomedes.data
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -22,7 +25,7 @@ class ChatRepository {
     suspend fun send(
         settings: AiSettings,
         history: List<ChatMessage>,
-        executeTool: (String, JSONObject) -> String
+        executeTool: suspend (String, JSONObject) -> String
     ): String = withContext(Dispatchers.IO) {
         require(settings.apiKey.isNotBlank()) { "API Key ThirtyStore belum diisi. Buka Settings." }
         val messages = JSONArray().apply {
@@ -30,7 +33,8 @@ class ChatRepository {
             history.forEach { put(JSONObject().put("role", it.role).put("content", it.content)) }
         }
         val tools = toolDefinitions()
-        repeat(5) {
+        repeat(12) {
+            currentCoroutineContext().ensureActive()
             val payload = JSONObject()
                 .put("model", settings.model)
                 .put("messages", messages)
@@ -53,7 +57,7 @@ class ChatRepository {
                     ?: throw IllegalStateException("Format respons API tidak dikenali.")
                 val calls = message.optJSONArray("tool_calls")
                 if (calls == null || calls.length() == 0) {
-                    return@withContext message.optString("content").takeIf { it.isNotBlank() }
+                    return@withContext message.optString("content").takeIf { !message.isNull("content") && it.isNotBlank() }
                         ?: "Model mengembalikan respons kosong."
                 }
                 val assistantMessage = JSONObject().put("role", "assistant").put("tool_calls", calls)
@@ -64,7 +68,10 @@ class ChatRepository {
                     val function = call.optJSONObject("function") ?: continue
                     val name = function.optString("name")
                     val args = runCatching { JSONObject(function.optString("arguments", "{}")) }.getOrDefault(JSONObject())
-                    val result = runCatching { executeTool(name, args) }.getOrElse { "Tool gagal: ${it.message}" }
+                    currentCoroutineContext().ensureActive()
+                    val result = try { executeTool(name, args) }
+                        catch (e: CancellationException) { throw e }
+                        catch (e: Exception) { "Tool gagal: ${e.message}" }
                     messages.put(JSONObject()
                         .put("role", "tool")
                         .put("tool_call_id", call.optString("id"))
@@ -75,7 +82,24 @@ class ChatRepository {
         throw IllegalStateException("AI terlalu banyak melakukan pemanggilan tool. Coba perintah yang lebih sederhana.")
     }
 
-    private fun toolDefinitions() = JSONArray().put(
+    private fun toolDefinitions() = baseTools()
+        .put(tool("scroll", "Scroll layar aplikasi yang terbuka.", "direction" to "string", "times" to "integer"))
+        .put(tool("tap", "Tekan elemen berdasarkan teks yang terlihat.", "text" to "string"))
+        .put(tool("long_press", "Tekan lama elemen berdasarkan teks.", "text" to "string"))
+        .put(tool("enter_text", "Isi teks ke kolom input.", "text" to "string"))
+        .put(tool("read_screen", "Baca teks yang terlihat di layar."))
+        .put(tool("back", "Tombol kembali."))
+        .put(tool("home", "Ke home screen."))
+
+    private fun tool(name: String, description: String, vararg params: Pair<String, String>): JSONObject {
+        val properties = JSONObject()
+        params.forEach { properties.put(it.first, JSONObject().put("type", it.second)) }
+        return JSONObject().put("type", "function").put("function", JSONObject()
+            .put("name", name).put("description", description)
+            .put("parameters", JSONObject().put("type", "object").put("properties", properties)))
+    }
+
+    private fun baseTools() = JSONArray().put(
         JSONObject().put("type", "function").put("function", JSONObject()
             .put("name", "open_app")
             .put("description", "Buka aplikasi yang terpasang di ponsel. Hanya gunakan nama aplikasi umum.")

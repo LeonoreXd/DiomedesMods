@@ -29,6 +29,16 @@ class MainActivity : ComponentActivity() {
             val permissionLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission()
             ) { audioGranted = it }
+            val notificationLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { }
+
+            LaunchedEffect(Unit) {
+                if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
 
             DiomedesApp(
                 settings = secureSettings,
@@ -37,6 +47,16 @@ class MainActivity : ComponentActivity() {
                 requestAudioPermission = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
             )
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        com.leonoremods.diomedes.core.Assistant.appVisible = true
+    }
+
+    override fun onStop() {
+        com.leonoremods.diomedes.core.Assistant.appVisible = false
+        super.onStop()
     }
 
     override fun onDestroy() {
