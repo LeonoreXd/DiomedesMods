@@ -1,0 +1,184 @@
+package com.leonoremods.diomedes.ui
+
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.leonoremods.diomedes.automation.accessibility.DiomedesAccessibilityService
+import com.leonoremods.diomedes.data.AiSettings
+import com.leonoremods.diomedes.data.ChatRepository
+import com.leonoremods.diomedes.voice.stt.HttpStt
+import com.leonoremods.diomedes.voice.tts.Speaker
+import com.leonoremods.diomedes.voice.wakeword.VoskModelStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private val Accent = Color(0xFFFF354B)
+
+@Composable
+private fun Section(title: String) {
+    HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Color(0xFF3A252B))
+    Text(title, color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+private fun Field(label: String, value: String, secret: Boolean = false, onChange: (String) -> Unit) {
+    OutlinedTextField(value, onChange, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) },
+        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None)
+}
+
+@Composable
+private fun Choice(options: List<String>, selected: String, onSelect: (String) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.forEach { FilterChip(selected = selected == it, onClick = { onSelect(it) }, label = { Text(it, fontSize = 11.sp) }) }
+    }
+}
+
+@Composable
+private fun Toggle(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = value, onCheckedChange = onChange)
+        Text(label, fontSize = 12.sp)
+    }
+}
+
+@Composable
+internal fun SettingsDialog(current: AiSettings, onDismiss: () -> Unit, onSave: (AiSettings) -> Unit, repository: ChatRepository) {
+    var c by remember { mutableStateOf(current) }
+    var status by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    var models by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
+    var installed by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val speaker = remember { Speaker(context) }
+    DisposableEffect(Unit) { onDispose { speaker.release() } }
+    LaunchedEffect(Unit) { installed = VoskModelStore.isInstalled(context) }
+
+    fun task(label: String, block: suspend () -> String) {
+        loading = true
+        status = "$label…"
+        scope.launch {
+            status = try { block() } catch (e: Exception) { e.message ?: "Gagal." }
+            loading = false
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("DIOMEDES SETTINGS", fontWeight = FontWeight.Black) },
+        text = {
+            Column {
+                if (status.isNotBlank()) Text(status, color = Accent, fontSize = 11.sp)
+                Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+                    Section("AI BRAIN · THIRTYSTORE")
+                    Field("API Key", c.apiKey, true) { c = c.copy(apiKey = it) }
+                    Field("Base URL", c.baseUrl) { c = c.copy(baseUrl = it) }
+                    Field("Model ID", c.model) { c = c.copy(model = it) }
+                    OutlinedButton(enabled = !loading, onClick = {
+                        task("Memuat model") {
+                            models = repository.listModels(c)
+                            "Ditemukan ${models.size} model."
+                        }
+                    }) { Text("Muat daftar model") }
+                    models.take(40).forEach { (name, id) ->
+                        TextButton(onClick = { c = c.copy(model = id) }) { Text("$name · $id", fontSize = 10.sp) }
+                    }
+
+                    Section("WAKE WORD · VOSK OFFLINE")
+                    Text(if (installed) "Model terpasang." else "Model belum ada (±40 MB, sekali download).", fontSize = 11.sp)
+                    OutlinedButton(enabled = !loading, onClick = {
+                        task("Download model") {
+                            withContext(Dispatchers.IO) { VoskModelStore.download(context) }
+                            installed = true
+                            "Model terpasang."
+                        }
+                    }) { Text("Download model") }
+                    Field("Wake phrase", c.wakePhrase) { c = c.copy(wakePhrase = it) }
+                    Field("Alias bunyi (pisahkan koma)", c.wakeAliases) { c = c.copy(wakeAliases = it) }
+                    Text("Sensitivitas ${(c.wakeSensitivity * 100).toInt()}%", fontSize = 11.sp)
+                    Slider(c.wakeSensitivity, { c = c.copy(wakeSensitivity = it) })
+                    Text("Matikan lalu nyalakan standby setelah mengubah wake word.", fontSize = 10.sp)
+
+                    Section("SPEECH-TO-TEXT")
+                    Choice(listOf("android", "openrouter", "custom"), c.sttProvider) { c = c.copy(sttProvider = it) }
+                    if (c.sttProvider != "android") {
+                        Field("STT API Key", c.sttApiKey, true) { c = c.copy(sttApiKey = it) }
+                        Field("Model ID", c.sttModelId) { c = c.copy(sttModelId = it) }
+                        Field("Fallback model (opsional)", c.sttFallbackModelId) { c = c.copy(sttFallbackModelId = it) }
+                        Field("Base URL (kosong = OpenRouter)", c.sttBaseUrl) { c = c.copy(sttBaseUrl = it) }
+                        Field("Bahasa (id / en)", c.sttLanguage) { c = c.copy(sttLanguage = it) }
+                        OutlinedButton(enabled = !loading, onClick = {
+                            task("Tes STT") {
+                                HttpStt(c).transcribe(HttpStt.wav(ShortArray(16000)))
+                                "STT tersambung."
+                            }
+                        }) { Text("Test connection") }
+                    }
+
+                    Section("TEXT-TO-SPEECH")
+                    Choice(listOf("android", "openrouter", "elevenlabs"), c.voiceProvider) { c = c.copy(voiceProvider = it) }
+                    if (c.voiceProvider == "openrouter") {
+                        Field("TTS API Key", c.ttsApiKey, true) { c = c.copy(ttsApiKey = it) }
+                        Field("Model ID", c.ttsModelId) { c = c.copy(ttsModelId = it) }
+                        Field("Fallback model", c.ttsFallbackModelId) { c = c.copy(ttsFallbackModelId = it) }
+                        Field("Voice ID (opsional)", c.ttsVoiceId) { c = c.copy(ttsVoiceId = it) }
+                        Field("Base URL (kosong = OpenRouter)", c.ttsBaseUrl) { c = c.copy(ttsBaseUrl = it) }
+                        Text("Speed ${"%.1f".format(c.ttsSpeed)} (hanya didukung sebagian model)", fontSize = 11.sp)
+                        Slider(c.ttsSpeed, { c = c.copy(ttsSpeed = (it * 10).toInt() / 10f) }, valueRange = 0.5f..1.5f)
+                    }
+                    if (c.voiceProvider == "elevenlabs") {
+                        Field("ElevenLabs API Key", c.elevenLabsApiKey, true) { c = c.copy(elevenLabsApiKey = it) }
+                        Field("Voice ID", c.elevenLabsVoiceId) { c = c.copy(elevenLabsVoiceId = it) }
+                        Field("Model ID", c.elevenLabsModelId) { c = c.copy(elevenLabsModelId = it) }
+                    }
+                    OutlinedButton(enabled = !loading, onClick = {
+                        task("Tes suara") {
+                            speaker.speak("Halo, ini Diomedes.", c)
+                            "Selesai."
+                        }
+                    }) { Text("Test voice") }
+                    Toggle("Bacakan balasan AI", c.speakReplies) { c = c.copy(speakReplies = it) }
+
+                    Section("DEVICE AUTOMATION")
+                    Text(if (DiomedesAccessibilityService.instance != null) "Accessibility: AKTIF" else "Accessibility: NONAKTIF", fontSize = 11.sp)
+                    Text("Dipakai untuk scroll, tap, ketik, back, home, dan membaca teks layar. Teks layar yang dibaca dikirim ke AI Brain.", fontSize = 10.sp)
+                    Toggle("Izinkan AI memanggil tool perangkat", c.enableAiActions) { c = c.copy(enableAiActions = it) }
+                    Toggle("Aktifkan otomatisasi layar", c.automationEnabled) { c = c.copy(automationEnabled = it) }
+                    OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) {
+                        Text("Buka Accessibility Settings")
+                    }
+                    OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }) {
+                        Text("Pengaturan baterai")
+                    }
+
+                    Section("PERSONALITY")
+                    OutlinedTextField(c.systemPrompt, { c = c.copy(systemPrompt = it) }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text("System prompt") }, minLines = 3)
+                    Text("Semua API key disimpan terenkripsi dengan Android Keystore.", fontSize = 10.sp)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onSave(c.copy(apiKey = c.apiKey.trim(), baseUrl = c.baseUrl.trim().trimEnd('/'), model = c.model.trim(),
+                    sttApiKey = c.sttApiKey.trim(), ttsApiKey = c.ttsApiKey.trim(), elevenLabsApiKey = c.elevenLabsApiKey.trim()))
+            }) { Text("SAVE", color = Accent) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL") } },
+        containerColor = Color(0xFF17151A)
+    )
+}

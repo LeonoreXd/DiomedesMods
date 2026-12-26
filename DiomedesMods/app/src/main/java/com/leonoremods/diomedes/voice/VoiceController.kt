@@ -1,0 +1,99 @@
+package com.leonoremods.diomedes.voice
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import java.util.Locale
+
+class VoiceController(context: Context) : TextToSpeech.OnInitListener {
+    private val appContext = context.applicationContext
+    private var recognizer: SpeechRecognizer? = null
+    private var tts: TextToSpeech? = TextToSpeech(appContext, this)
+    private var onText: ((String) -> Unit)? = null
+    private var onStatus: ((String) -> Unit)? = null
+    private var wakeMode = false
+    private var initialized = false
+
+    override fun onInit(status: Int) {
+        initialized = status == TextToSpeech.SUCCESS
+        if (initialized) tts?.language = Locale("id", "ID")
+    }
+
+    fun speak(text: String) {
+        if (initialized) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "diomedes-${System.currentTimeMillis()}")
+    }
+
+    fun listenOnce(onResult: (String) -> Unit, onState: (String) -> Unit) {
+        wakeMode = false
+        onText = onResult
+        onStatus = onState
+        startRecognition()
+    }
+
+    // Wake phrase is intentionally foreground-only in this prototype.
+    // Android restricts starting microphone foreground services from background on modern versions.
+    fun startForegroundWake(onWake: () -> Unit, onState: (String) -> Unit) {
+        wakeMode = true
+        onText = { phrase ->
+            if (phrase.contains("hey diomedes", ignoreCase = true) || phrase.contains("hei diomedes", ignoreCase = true)) {
+                wakeMode = false
+                onWake()
+            } else {
+                startRecognition()
+            }
+        }
+        onStatus = onState
+        startRecognition()
+    }
+
+    fun stop() {
+        wakeMode = false
+        recognizer?.cancel()
+        recognizer?.destroy()
+        recognizer = null
+        onStatus?.invoke("Voice standby")
+    }
+
+    private fun startRecognition() {
+        if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
+            onStatus?.invoke("Speech recognition tidak tersedia")
+            return
+        }
+        recognizer?.destroy()
+        recognizer = SpeechRecognizer.createSpeechRecognizer(appContext).also { sr ->
+            sr.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) { onStatus?.invoke(if (wakeMode) "Mendengarkan Hey Diomedes…" else "Mendengarkan…") }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() { onStatus?.invoke("Memproses suara…") }
+                override fun onError(error: Int) {
+                    if (wakeMode) startRecognition() else onStatus?.invoke("Voice error ($error)")
+                }
+                override fun onResults(results: Bundle?) {
+                    val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    if (phrase.isNotBlank()) onText?.invoke(phrase) else if (wakeMode) startRecognition()
+                }
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            }
+            sr.startListening(intent)
+        }
+    }
+
+    fun destroy() {
+        stop()
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
+    }
+}
