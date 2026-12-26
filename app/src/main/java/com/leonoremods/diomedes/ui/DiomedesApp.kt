@@ -56,10 +56,10 @@ fun DiomedesApp(
         val actions = remember { DeviceActions(context) }
         val speaker = remember { Speaker(context) }
 
-        fun send(text: String) {
+        fun send(text: String, attachments: List<Attachment> = emptyList()) {
             if (text.isBlank() || busy) return
             scope.launch {
-                val answer = Assistant.ask(context, text, config)
+                val answer = Assistant.ask(context, text, config, attachments)
                 if (config.speakReplies) {
                     try { speaker.speak(answer, config) }
                     catch (e: CancellationException) { throw e }
@@ -121,7 +121,7 @@ fun DiomedesApp(
                         speaker.stop()
                         if (!audioPermissionGranted) requestAudioPermission()
                         else if (wakeActive) context.startService(service(VoiceStandbyService.ACTION_TALK))
-                        else voiceController.listenOnce({ send(it) }, { Assistant.status.value = it.uppercase() })
+                        else voiceController.listenOnce({ send(it, emptyList()) }, { Assistant.status.value = it.uppercase() })
                     },
                     onWake = {
                         if (!audioPermissionGranted) requestAudioPermission()
@@ -133,7 +133,7 @@ fun DiomedesApp(
                     },
                     onChat = { tab = "Chat" }
                 )
-                "Chat" -> ChatScreen(Modifier.padding(padding), messages, busy, ::send)
+                "Chat" -> ChatScreen(Modifier.padding(padding), messages, busy) { text, files -> send(text, files) }
                 "Control" -> ControlScreen(Modifier.padding(padding), actions)
                 else -> MemoryScreen(Modifier.padding(padding), config)
             }
@@ -220,34 +220,6 @@ private fun StatusCard(title: String, value: String, modifier: Modifier = Modifi
     Column(modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xFF151217)).border(1.dp, Color(0xFF332027), RoundedCornerShape(14.dp)).padding(12.dp)) {
         Text(title, color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
         Text(value, color = Red, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun ChatScreen(modifier: Modifier, messages: List<ChatMessage>, busy: Boolean, onSend: (String) -> Unit) {
-    var input by remember { mutableStateOf("") }
-    Column(modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(messages) { message ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.role == "user") Arrangement.End else Arrangement.Start) {
-                    Column(Modifier.widthIn(max = 310.dp).clip(RoundedCornerShape(16.dp)).background(if (message.role == "user") Color(0xFF35151D) else Color(0xFF17171E)).border(1.dp, if (message.role == "user") DeepRed else Color(0xFF2A2931), RoundedCornerShape(16.dp)).padding(13.dp)) {
-                        Text(if (message.role == "user") "YOU" else "DIOMEDES", color = Red, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(4.dp))
-                        Text(message.content, fontSize = 14.sp, lineHeight = 21.sp)
-                    }
-                }
-            }
-            if (busy) item { Text("Diomedes sedang berpikir…", color = Muted, modifier = Modifier.padding(8.dp)) }
-        }
-        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF17171E)).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BasicTextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f).padding(10.dp), textStyle = LocalTextStyle.current.copy(color = Color.White, fontSize = 14.sp), decorationBox = { inner ->
-                if (input.isEmpty()) Text("Tanya atau beri perintah…", color = Muted)
-                inner()
-            })
-            IconButton(onClick = { if (input.isNotBlank() && !busy) { onSend(input); input = "" } }, enabled = input.isNotBlank() && !busy) {
-                Icon(Icons.Default.Send, null, tint = Red)
-            }
-        }
     }
 }
 

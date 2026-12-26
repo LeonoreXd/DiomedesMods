@@ -1,3 +1,14 @@
+# v5.0
+
+Belum di-compile dan belum diuji di perangkat.
+
+- Chat: lampirkan foto, PDF (5 halaman pertama sebagai gambar), DOCX, ZIP, dan file teks/kode.
+- AI bisa membuat file atau ZIP, disimpan lewat tombol Simpan.
+- Blok kode dengan tombol SALIN, plus Salin semua.
+- Chat otomatis scroll ke bawah; kode tidak dibacakan TTS.
+- Fix WA Business dan jeda setelah membuka aplikasi.
+- Batas waktu respons AI 300 detik.
+
 # v0.4.0
 
 Belum di-compile dan belum diuji di perangkat.

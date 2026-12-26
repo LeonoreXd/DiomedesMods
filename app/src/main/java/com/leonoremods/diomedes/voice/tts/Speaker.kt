@@ -36,7 +36,9 @@ class Speaker(context: Context) {
     private var player: MediaPlayer? = null
     private var waiting: CancellableContinuation<Unit>? = null
 
-    suspend fun speak(text: String, config: AiSettings) {
+    suspend fun speak(raw: String, config: AiSettings) {
+        // Code blocks are shown in chat, not read aloud.
+        val text = raw.replace(Regex("```[\\s\\S]*?```"), " Kodenya ada di chat. ")
         val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).build()).build()
         audio.requestAudioFocus(focus)
