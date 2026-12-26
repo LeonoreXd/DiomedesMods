@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.sp
 import com.leonoremods.diomedes.automation.accessibility.DiomedesAccessibilityService
 import com.leonoremods.diomedes.data.AiSettings
 import com.leonoremods.diomedes.data.ChatRepository
+import com.leonoremods.diomedes.data.GitHub
 import com.leonoremods.diomedes.voice.stt.HttpStt
 import com.leonoremods.diomedes.voice.tts.Speaker
 import com.leonoremods.diomedes.voice.wakeword.VoskModelStore
@@ -165,6 +166,15 @@ internal fun SettingsDialog(current: AiSettings, onDismiss: () -> Unit, onSave: 
                         Text("Pengaturan baterai")
                     }
 
+                    Section("GITHUB")
+                    Field("Personal Access Token", c.githubToken, true) { c = c.copy(githubToken = it) }
+                    Field("Repo (owner/nama)", c.githubRepo) { c = c.copy(githubRepo = it) }
+                    Field("Branch", c.githubBranch) { c = c.copy(githubBranch = it) }
+                    OutlinedButton(enabled = !loading, onClick = {
+                        task("Tes GitHub") { withContext(Dispatchers.IO) { GitHub(c).test() } }
+                    }) { Text("Test GitHub") }
+                    Text("Beri token izin Contents hanya untuk repo ini. File yang dibaca AI dikirim ke AI Brain.", fontSize = 10.sp)
+
                     Section("PERSONALITY")
                     OutlinedTextField(c.systemPrompt, { c = c.copy(systemPrompt = it) }, modifier = Modifier.fillMaxWidth(),
                         label = { Text("System prompt") }, minLines = 3)
@@ -175,7 +185,8 @@ internal fun SettingsDialog(current: AiSettings, onDismiss: () -> Unit, onSave: 
         confirmButton = {
             TextButton(onClick = {
                 onSave(c.copy(apiKey = c.apiKey.trim(), baseUrl = c.baseUrl.trim().trimEnd('/'), model = c.model.trim(),
-                    sttApiKey = c.sttApiKey.trim(), ttsApiKey = c.ttsApiKey.trim(), elevenLabsApiKey = c.elevenLabsApiKey.trim()))
+                    sttApiKey = c.sttApiKey.trim(), githubToken = c.githubToken.trim(), githubRepo = c.githubRepo.trim(),
+                    githubBranch = c.githubBranch.trim().ifEmpty { "main" }, ttsApiKey = c.ttsApiKey.trim(), elevenLabsApiKey = c.elevenLabsApiKey.trim()))
             }) { Text("SAVE", color = Accent) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL") } },

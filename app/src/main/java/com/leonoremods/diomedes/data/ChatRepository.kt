@@ -52,6 +52,8 @@ class ChatRepository {
             }
         }
         val tools = if (settings.enableAiActions) toolDefinitions().put(fileTool()) else JSONArray().put(fileTool())
+        if (settings.githubToken.isNotBlank()) tools.put(tool("github_read",
+            "Baca file atau daftar folder di repo GitHub pengguna. Path kosong = root.", "path" to "string"))
         repeat(12) {
             currentCoroutineContext().ensureActive()
             val payload = JSONObject()

@@ -133,7 +133,7 @@ fun DiomedesApp(
                     },
                     onChat = { tab = "Chat" }
                 )
-                "Chat" -> ChatScreen(Modifier.padding(padding), messages, busy) { text, files -> send(text, files) }
+                "Chat" -> ChatScreen(Modifier.padding(padding), config, messages, busy) { text, files -> send(text, files) }
                 "Control" -> ControlScreen(Modifier.padding(padding), actions)
                 else -> MemoryScreen(Modifier.padding(padding), config)
             }

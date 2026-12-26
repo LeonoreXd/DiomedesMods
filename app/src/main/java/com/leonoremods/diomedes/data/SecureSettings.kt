@@ -38,6 +38,9 @@ data class AiSettings(
     val wakeAliases: String = "hey dio meads, hey dio medes, hey dio me these",
     val wakeSensitivity: Float = 0.6f,
     val automationEnabled: Boolean = false,
+    val githubToken: String = "",
+    val githubRepo: String = "",
+    val githubBranch: String = "main",
     val speakReplies: Boolean = true,
     val enableAiActions: Boolean = true
 )
@@ -80,6 +83,9 @@ class SecureSettings(context: Context) {
                 wakeAliases = s("wakeAliases", d.wakeAliases),
                 wakeSensitivity = f("wakeSensitivity", d.wakeSensitivity),
                 automationEnabled = j.optBoolean("automationEnabled", false),
+                githubToken = s("githubToken", ""),
+                githubRepo = s("githubRepo", ""),
+                githubBranch = s("githubBranch", "main"),
                 speakReplies = j.optBoolean("speakReplies", true),
                 enableAiActions = j.optBoolean("enableAiActions", true)
             )
@@ -96,7 +102,8 @@ class SecureSettings(context: Context) {
             "sttFallbackModelId" to v.sttFallbackModelId, "sttBaseUrl" to v.sttBaseUrl, "sttLanguage" to v.sttLanguage,
             "ttsApiKey" to v.ttsApiKey, "ttsModelId" to v.ttsModelId, "ttsFallbackModelId" to v.ttsFallbackModelId,
             "ttsVoiceId" to v.ttsVoiceId, "ttsBaseUrl" to v.ttsBaseUrl, "wakePhrase" to v.wakePhrase,
-            "wakeAliases" to v.wakeAliases
+            "wakeAliases" to v.wakeAliases, "githubToken" to v.githubToken,
+            "githubRepo" to v.githubRepo, "githubBranch" to v.githubBranch
         ).forEach { (key, value) -> j.put(key, value) }
         j.put("ttsSpeed", v.ttsSpeed.toDouble()).put("wakeSensitivity", v.wakeSensitivity.toDouble())
         j.put("automationEnabled", v.automationEnabled).put("speakReplies", v.speakReplies)

@@ -8,6 +8,9 @@ Belum di-compile dan belum diuji di perangkat.
 - Chat otomatis scroll ke bawah; kode tidak dibacakan TTS.
 - Fix WA Business dan jeda setelah membuka aplikasi.
 - Batas waktu respons AI 300 detik.
+- GitHub: AI bisa membaca repo; push file hasil AI lewat tombol dengan konfirmasi.
+- Preview HTML dari blok kode atau file ZIP.
+- Ikon launcher baru.
 
 # v0.4.0
 
