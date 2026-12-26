@@ -252,8 +252,8 @@ class VoiceStandbyService : Service() {
             val answer = Assistant.ask(this, command, config)
             if (config.speakReplies) say(answer, config)
         }
-        // The Android recognizer path has no follow-up capture.
-        request = if (config.sttProvider == "android") Request.STANDBY else Request.FOLLOW_UP
+        // Keep the conversation open: listen again without needing the wake word.
+        if (config.sttProvider == "android") listenWithAndroid() else request = Request.FOLLOW_UP
     }
 
     private suspend fun say(text: String, config: AiSettings) {

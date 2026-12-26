@@ -24,6 +24,8 @@ import com.leonoremods.diomedes.voice.stt.HttpStt
 import com.leonoremods.diomedes.voice.tts.Speaker
 import com.leonoremods.diomedes.voice.wakeword.VoskModelStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import com.leonoremods.diomedes.core.Assistant
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -108,6 +110,23 @@ internal fun SettingsDialog(current: AiSettings, onDismiss: () -> Unit, onSave: 
                             "Model terpasang."
                         }
                     }) { Text("Download model") }
+                    OutlinedButton(enabled = !loading && installed, onClick = {
+                        task("Latih wake word") {
+                            check(!Assistant.standby.value) { "Matikan standby dulu." }
+                            val heard = mutableListOf<String>()
+                            for (i in 1..3) {
+                                status = "Siap-siap ($i/3)…"
+                                delay(1000)
+                                status = "Ucapkan sekarang: ${c.wakePhrase}"
+                                val text = withContext(Dispatchers.IO) { VoskModelStore.hear(context) }
+                                // Very short results would trigger on ordinary speech.
+                                if (text.trim().contains(' ')) heard.add(text.trim())
+                            }
+                            check(heard.isNotEmpty()) { "Suara kurang jelas, coba lagi di tempat sepi." }
+                            c = c.copy(wakeAliases = heard.distinct().joinToString(", "))
+                            "Terdengar: ${c.wakeAliases}. Tekan SAVE."
+                        }
+                    }) { Text("Latih wake word (3x)") }
                     Field("Wake phrase", c.wakePhrase) { c = c.copy(wakePhrase = it) }
                     Field("Alias bunyi (pisahkan koma)", c.wakeAliases) { c = c.copy(wakeAliases = it) }
                     Text("Sensitivitas ${(c.wakeSensitivity * 100).toInt()}%", fontSize = 11.sp)

@@ -1,3 +1,8 @@
+# v5.1
+
+- Latih wake word dengan suara sendiri.
+- Percakapan lanjutan juga jalan di STT android.
+
 # v5.0
 
 Belum di-compile dan belum diuji di perangkat.

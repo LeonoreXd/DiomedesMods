@@ -1,6 +1,10 @@
 package com.leonoremods.diomedes.voice.wakeword
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -48,6 +52,31 @@ object VoskModelStore {
 
     fun dir(context: Context) = File(context.filesDir, "vosk/$NAME")
     fun isInstalled(context: Context) = File(dir(context), ".complete").exists()
+
+    /** Records 3 seconds and returns what the model hears, so aliases match this voice. Blocking. */
+    @SuppressLint("MissingPermission")
+    fun hear(context: Context): String {
+        val record = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000,
+            AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, 64000)
+        try {
+            return Model(dir(context).absolutePath).use { model ->
+                Recognizer(model, 16000f).use { recognizer ->
+                    record.startRecording()
+                    val buffer = ShortArray(1600)
+                    val words = mutableListOf<String>()
+                    repeat(30) {
+                        val count = record.read(buffer, 0, buffer.size)
+                        check(count >= 0) { "Mikrofon error $count" }
+                        if (recognizer.acceptWaveForm(buffer, count)) words.add(JSONObject(recognizer.result).optString("text"))
+                    }
+                    words.add(JSONObject(recognizer.finalResult).optString("text"))
+                    words.filter { it.isNotBlank() }.joinToString(" ")
+                }
+            }
+        } finally {
+            record.release()
+        }
+    }
 
     /** Blocking; call on Dispatchers.IO. About 40 MB, Apache-2.0. */
     fun download(context: Context) {
