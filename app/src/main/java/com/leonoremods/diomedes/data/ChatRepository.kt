@@ -128,7 +128,7 @@ class ChatRepository {
                     val primaryRaw = message.optString("content").takeIf { !message.isNull("content") && it.isNotBlank() }
                         ?: "Model mengembalikan respons kosong."
                     val primary = AgentRuntime.finalOnly(primaryRaw)
-                    val reviewed = if (settings.useProviderBReview && settings.providerBApiKey.isNotBlank()) {
+                    val reviewed = if (totalToolCalls == 0 && settings.useProviderBReview && settings.providerBApiKey.isNotBlank()) {
                         runCatching { cleanReviewerOutput(reviewWithProviderB(settings, history, primary), primary) }
                             .getOrDefault(primary)
                     } else primary

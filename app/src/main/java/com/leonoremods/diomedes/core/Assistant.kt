@@ -159,6 +159,9 @@ object Assistant {
         val match = apps.firstOrNull { it.second == alias }
             ?: apps.firstOrNull { it.first.equals(wanted, true) }
             ?: apps.firstOrNull { it.first.contains(wanted, true) }
+            // "Tik Tok" must also match the label "TikTok".
+            ?: apps.firstOrNull { it.first.lowercase().replace(" ", "") == key }
+            ?: apps.firstOrNull { key.length >= 4 && it.first.lowercase().replace(" ", "").contains(key) }
             ?: return "Aplikasi '$wanted' tidak ditemukan."
         val intent = pm.getLaunchIntentForPackage(match.second)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ?: return "Aplikasi ${match.first} tidak bisa dibuka."

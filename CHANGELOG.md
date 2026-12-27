@@ -1,3 +1,9 @@
+# v5.7.5
+
+- "Tik Tok" sekarang cocok dengan aplikasi TikTok.
+- Reviewer Provider B tidak lagi menimpa jawaban setelah tindakan perangkat.
+- AI diminta mencoba ulang tool walau sebelumnya gagal.
+
 # v5.7.4
 
 - Wake word pakai pencocokan mirip bunyi; status menampilkan yang terdengar.
