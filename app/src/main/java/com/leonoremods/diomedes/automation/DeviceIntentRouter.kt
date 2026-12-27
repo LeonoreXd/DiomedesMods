@@ -12,6 +12,9 @@ object DeviceIntentRouter {
             .replace(Regex("[,!?。]+$"), "")
             .replace(Regex("\\s+"), " ")
         if (text.isBlank()) return null
+        // Negations, questions and multi-step sentences need the language model.
+        if (Regex("\\b(jangan|gak usah|ga usah|nggak usah|tidak usah|kenapa|mengapa|don't)\\b").containsMatchIn(text)) return null
+        if (Regex("\\b(terus|lalu|kemudian|dan|then|and|setelah|cari|ketik|putar|kirim|chat)\\b|,").containsMatchIn(text)) return null
 
         val on = Regex("^(?:tolong |coba )?(?:nyalakan|hidupkan|aktifkan|buka) (?:lampu )?(?:senter|flashlight)(?: ya)?$")
         val off = Regex("^(?:tolong |coba )?(?:matikan|nonaktifkan|padamkan) (?:lampu )?(?:senter|flashlight)(?: ya)?$")
@@ -35,7 +38,7 @@ object DeviceIntentRouter {
         val open = Regex("^(?:tolong |coba )?(?:buka|jalankan|open|launch)\\s+(.+)$").find(text)
         if (open != null) {
             val app = open.groupValues[1].trim().removeSuffix(" dong").removeSuffix(" ya")
-            if (app.isNotBlank() && app !in setOf("panel notifikasi", "notifikasi", "quick settings", "pengaturan cepat"))
+            if (app.isNotBlank() && app.split(" ").size <= 3 && app !in setOf("panel notifikasi", "notifikasi", "quick settings", "pengaturan cepat"))
                 return Intent("open_app", JSONObject().put("app", app))
             if (app in setOf("panel notifikasi", "notifikasi")) return Intent("open_notifications", JSONObject())
             if (app in setOf("quick settings", "pengaturan cepat")) return Intent("open_quick_settings", JSONObject())

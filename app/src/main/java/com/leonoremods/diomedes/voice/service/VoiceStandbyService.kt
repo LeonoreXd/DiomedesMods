@@ -59,9 +59,10 @@ class VoiceStandbyService : Service() {
             ACTION_START -> start()
             ACTION_TALK -> if (running) {
                 job?.cancel()
+                systemVoice?.stop()
                 speaker?.stop()
+                // The audio thread performs the microphone handoff before starting SpeechRecognizer.
                 request = if (SecureSettings(this).load().sttProvider == "android") Request.EXTERNAL else Request.TALK
-                if (request == Request.EXTERNAL) listenWithAndroid()
             }
             else -> stopSelf()
         }
@@ -120,6 +121,8 @@ class VoiceStandbyService : Service() {
             var silent = 0
             var skip = 0
             var noise = 200.0
+            var externalRecognizerStarted = false
+            var shown = ""
 
             fun capture(initial: List<ShortArray>, afterWake: Boolean) {
                 captured.clear()
@@ -139,15 +142,25 @@ class VoiceStandbyService : Service() {
                         Request.STANDBY -> {
                             engine.reset()
                             preRoll.clear()
+                            externalRecognizerStarted = false
                             mode = Mode.STANDBY
                             Assistant.status.value = "STANDBY LISTENING"
                         }
-                        Request.EXTERNAL -> mode = Mode.EXTERNAL
+                        Request.EXTERNAL -> {
+                            externalRecognizerStarted = false
+                            mode = Mode.EXTERNAL
+                        }
                     }
                     if (next != Request.EXTERNAL && mic.recordingState != AudioRecord.RECORDSTATE_RECORDING) mic.startRecording()
                 }
                 if (mode == Mode.EXTERNAL) {
+                    // SpeechRecognizer and AudioRecord must never own the microphone simultaneously.
                     if (mic.recordingState == AudioRecord.RECORDSTATE_RECORDING) mic.stop()
+                    if (!externalRecognizerStarted) {
+                        externalRecognizerStarted = true
+                        Assistant.status.value = "VOICE INPUT READY"
+                        scope.launch { listenWithAndroid() }
+                    }
                     Thread.sleep(100)
                     continue
                 }
@@ -178,12 +191,17 @@ class VoiceStandbyService : Service() {
                     if (mode == Mode.STANDBY) noise = noise * 0.95 + level.coerceAtMost(2000.0) * 0.05
                     preRoll.addLast(samples)
                     while (preRoll.size > 20) preRoll.removeFirst()
-                    if (engine.accept(samples, count)) {
+                    val woke = engine.accept(samples, count)
+                    if (mode == Mode.STANDBY && engine.heard != shown) {
+                        shown = engine.heard
+                        Assistant.status.value = "STANDBY · dengar: $shown"
+                    }
+                    if (woke) {
                         scope.launch { job?.cancel(); speaker?.stop() }
                         Assistant.status.value = "WAKE WORD DETECTED"
                         if (SecureSettings(this).load().sttProvider == "android") {
                             mode = Mode.EXTERNAL
-                            scope.launch { listenWithAndroid() }
+                            externalRecognizerStarted = false
                         } else capture(preRoll.toList(), true)
                     }
                 }
@@ -252,8 +270,8 @@ class VoiceStandbyService : Service() {
             val answer = Assistant.ask(this, command, config)
             if (config.speakReplies) say(answer, config)
         }
-        // Keep the conversation open: listen again without needing the wake word.
-        if (config.sttProvider == "android") listenWithAndroid() else request = Request.FOLLOW_UP
+        // Keep the conversation open; silence sends it back to standby.
+        request = if (config.sttProvider == "android") Request.EXTERNAL else Request.FOLLOW_UP
     }
 
     private suspend fun say(text: String, config: AiSettings) {

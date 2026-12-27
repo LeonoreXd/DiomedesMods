@@ -1,7 +1,7 @@
-# Diomedes v5.7.2 Compile Fix
+# Diomedes v5.7.3 - Voice Pipeline Fix
 
-Fixes the unresolved references reported by GitHub Actions:
-- Adds WebAccess.kt required by Assistant.kt.
-- Updates DiomedesAccessibilityService.kt with the swipe(direction) API expected by Assistant.kt.
+This incremental patch fixes microphone ownership handoff in VoiceStandbyService. Previously, the Android SpeechRecognizer could start while the standby AudioRecord was still recording, causing Talk and wake-word-triggered capture to fail. The service now requests the external recognizer only after the audio loop stops AudioRecord.
 
-This patch does not change Gradle configuration or app version.
+Version: 5.7.3 (versionCode 16).
+
+After installing, grant microphone permission, install the Vosk wake model in Settings, enable standby, say “Hey Diomedes”, wait for the listening indicator, then speak a short command. Also test manual Talk while standby is enabled.

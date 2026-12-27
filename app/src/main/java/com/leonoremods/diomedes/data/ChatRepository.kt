@@ -52,11 +52,9 @@ class ChatRepository {
                 ?: throw IllegalStateException("Provider B dipilih sebagai Core, tetapi Base URL, API Key, atau Model ID belum lengkap.")
             "local" -> ready.firstOrNull { it.id == "local" }
                 ?: throw IllegalStateException("Local Model dipilih sebagai Core, tetapi Base URL atau Model ID belum lengkap.")
-            else -> when (ready.size) {
-                0 -> throw IllegalStateException("Belum ada Core AI yang siap. Isi Base URL dan Model ID; Provider A/B juga memerlukan API Key.")
-                1 -> ready.first()
-                else -> throw IllegalStateException("Ada ${ready.size} endpoint AI yang siap. Pilih Core AI di Settings agar Diomedes tidak otomatis memaksakan Provider A atau B.")
-            }
+            // Auto: first ready endpoint in the order Provider A, Provider B, Local.
+            else -> ready.firstOrNull()
+                ?: throw IllegalStateException("Belum ada Core AI yang siap. Isi Base URL dan Model ID; Provider A/B juga memerlukan API Key.")
         }
     }
 

@@ -1,3 +1,11 @@
+# v5.7.4
+
+- Wake word pakai pencocokan mirip bunyi; status menampilkan yang terdengar.
+- Termasuk handoff mikrofon dari v5.7.3; percakapan lanjutan di STT android.
+- Perintah majemuk, penolakan, dan pertanyaan diteruskan ke AI.
+- Core Auto tidak lagi error saat dua provider siap.
+- Server AI lokal (127.0.0.1) tidak lagi diblokir.
+
 # Diomedes 5.7 — Autonomous Agent Stage 1
 
 - Added shared AgentRuntime policy for natural-language task planning and final-only responses.
@@ -6,3 +14,8 @@
 - Added bounded agent tool rounds and total tool-call limits to prevent uncontrolled execution loops.
 - Added explicit guidance for observe → act → verify flows, safe retries, and confirmation of consequential actions.
 - Preserved existing multi-provider Core selection, Hybrid Memory configuration, GitHub tools, web tools, and device actions.
+
+## 5.7.3 - Voice pipeline handoff fix
+- Defer Android SpeechRecognizer startup until AudioRecord releases the microphone.
+- Apply the same safe handoff to manual Talk while standby is active and automatic wake-word activation.
+- Stop any prior system recognizer before switching microphone ownership.

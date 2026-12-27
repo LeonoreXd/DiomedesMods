@@ -7,7 +7,6 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONArray
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
@@ -15,30 +14,55 @@ import java.io.File
 import java.util.zip.ZipInputStream
 
 interface WakeWordEngine {
+    /** Last words the engine heard, shown on screen for troubleshooting. */
+    val heard: String
     fun accept(samples: ShortArray, length: Int): Boolean
     fun reset()
     fun close()
 }
 
-/** Offline keyword spotting with a grammar-restricted Vosk recognizer. */
-class VoskWakeWord(context: Context, phrase: String, aliases: String, private val sensitivity: Float) : WakeWordEngine {
-    private val phrases = (listOf(phrase) + aliases.split(","))
-        .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
+/** Offline wake detection: free recognition plus fuzzy matching, so the name need not be in the vocabulary. */
+class VoskWakeWord(context: Context, phrase: String, aliases: String, sensitivity: Float) : WakeWordEngine {
+    private val targets = (listOf(phrase) + aliases.split(","))
+        .map { it.lowercase().filter(Char::isLetter) }.filter { it.length >= 5 }.distinct()
+    private val threshold = 0.85f - sensitivity * 0.3f
     private val model = Model(VoskModelStore.dir(context).absolutePath)
-    private val recognizer = Recognizer(model, 16000f, JSONArray(phrases + "[unk]").toString())
+    private val recognizer = Recognizer(model, 16000f)
+    override var heard = ""
+        private set
 
     override fun accept(samples: ShortArray, length: Int): Boolean {
         val final = recognizer.acceptWaveForm(samples, length)
-        // High sensitivity also reacts to partial results: faster, more false triggers.
-        if (!final && sensitivity < 0.5f) return false
         val json = JSONObject(if (final) recognizer.result else recognizer.partialResult)
-        val heard = json.optString(if (final) "text" else "partial")
-        val hit = phrases.any { heard.contains(it) || (sensitivity > 0.8f && heard.contains(it.substringAfter(" "))) }
+        val text = json.optString(if (final) "text" else "partial")
+        if (text.isBlank()) return false
+        heard = text.takeLast(60)
+        val words = text.split(' ').takeLast(8)
+        val hit = words.indices.any { start ->
+            (1..4).any { size ->
+                val part = words.drop(start).take(size).joinToString("")
+                targets.any { similarity(part, it) >= threshold }
+            }
+        }
         if (hit) reset()
         return hit
     }
 
-    override fun reset() = recognizer.reset()
+    private fun similarity(a: String, b: String): Float {
+        if (a.isEmpty()) return 0f
+        var row = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val next = IntArray(b.length + 1)
+            next[0] = i
+            for (j in 1..b.length) next[j] = minOf(next[j - 1] + 1, row[j] + 1, row[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            row = next
+        }
+        return 1f - row[b.length].toFloat() / maxOf(a.length, b.length)
+    }
+
+    override fun reset() {
+        recognizer.reset()
+    }
 
     override fun close() {
         recognizer.close()
