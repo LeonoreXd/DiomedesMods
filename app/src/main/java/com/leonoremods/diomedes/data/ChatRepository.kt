@@ -166,6 +166,7 @@ class ChatRepository {
         .put(tool("long_press", "Tekan lama elemen berdasarkan teks.", "text" to "string"))
         .put(tool("enter_text", "Isi teks ke kolom input.", "text" to "string"))
         .put(tool("read_screen", "Baca teks yang terlihat di layar."))
+        .put(tool("device_volume_step", "Naikkan atau turunkan volume media satu tingkat.", "direction" to "string"))
         .put(tool("back", "Tombol kembali."))
         .put(tool("home", "Ke home screen."))
 

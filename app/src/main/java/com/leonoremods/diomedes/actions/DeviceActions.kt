@@ -31,6 +31,7 @@ class DeviceActions(private val context: Context) {
         "open_app" -> openApp(args.optString("app"))
         "set_flashlight" -> flashlight(args.optBoolean("enabled"))
         "set_media_volume" -> setVolume(args.optInt("level", 50).coerceIn(0, 100))
+        "device_volume_step" -> stepVolume(if (args.optString("direction") == "down") AudioManager.ADJUST_LOWER else AudioManager.ADJUST_RAISE)
         "open_android_settings" -> openSettings()
         "get_local_time" -> localTime()
         else -> "Tool '$name' tidak diizinkan oleh Action Engine."
