@@ -99,8 +99,38 @@ class DiomedesAccessibilityService : AccessibilityService() {
         return "Scroll berhasil $done kali."
     }
 
+    suspend fun swipe(direction: String): String {
+        val metrics = resources.displayMetrics
+        val cx = metrics.widthPixels / 2f
+        val cy = metrics.heightPixels / 2f
+        val (sx, sy, ex, ey) = when (direction.lowercase()) {
+            "left" -> listOf(metrics.widthPixels * .85f, cy, metrics.widthPixels * .15f, cy)
+            "right" -> listOf(metrics.widthPixels * .15f, cy, metrics.widthPixels * .85f, cy)
+            "up" -> listOf(cx, metrics.heightPixels * .78f, cx, metrics.heightPixels * .22f)
+            else -> listOf(cx, metrics.heightPixels * .22f, cx, metrics.heightPixels * .78f)
+        }
+        val path = Path().apply { moveTo(sx, sy); lineTo(ex, ey) }
+        val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 350)).build()
+        val ok = withTimeoutOrNull(3000) {
+            suspendCancellableCoroutine<Boolean> { cont ->
+                val callback = object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) { if (cont.isActive) cont.resume(true) }
+                    override fun onCancelled(gestureDescription: GestureDescription?) { if (cont.isActive) cont.resume(false) }
+                }
+                if (!dispatchGesture(gesture, callback, null) && cont.isActive) cont.resume(false)
+            }
+        } ?: false
+        return if (ok) "Swipe $direction berhasil." else "Swipe $direction gagal."
+    }
+
     fun global(name: String): String {
-        val action = if (name == "home") GLOBAL_ACTION_HOME else GLOBAL_ACTION_BACK
+        val action = when (name) {
+            "home" -> GLOBAL_ACTION_HOME
+            "recents" -> GLOBAL_ACTION_RECENTS
+            "open_notifications" -> GLOBAL_ACTION_NOTIFICATIONS
+            "open_quick_settings" -> GLOBAL_ACTION_QUICK_SETTINGS
+            else -> GLOBAL_ACTION_BACK
+        }
         return if (performGlobalAction(action)) "Berhasil: $name." else "Gagal: $name."
     }
 

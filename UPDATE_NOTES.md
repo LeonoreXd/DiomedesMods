@@ -1,13 +1,7 @@
-# Update Notes — v5.7
+# Diomedes v5.7.2 Compile Fix
 
-## Stage 1: Core Intelligence & Natural Language Task Execution
+Fixes the unresolved references reported by GitHub Actions:
+- Adds WebAccess.kt required by Assistant.kt.
+- Updates DiomedesAccessibilityService.kt with the swipe(direction) API expected by Assistant.kt.
 
-This patch updates the agent instruction policy, final-response sanitation, natural-language fast-path routing, and bounded multi-step tool execution. It does not yet implement the later visual-perception, full task persistence/recovery, always-listening, or root-bridge stages.
-
-## Install
-
-Extract this ZIP at the repository root, then build and test on the target Android device.
-
-## Validation
-
-ZIP integrity and source-level structural checks were performed. A full Android Gradle build and on-device test have not been performed in this environment.
+This patch does not change Gradle configuration or app version.
