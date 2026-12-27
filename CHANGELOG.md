@@ -44,3 +44,7 @@ Belum di-compile dan belum diuji di perangkat.
 ## Berubah dari v0.3.0
 - Standby berbasis SpeechRecognizer diganti Vosk.
 - Chip Deepgram/ElevenLabs STT dan Realtime (belum punya adapter) dihapus dari UI.
+
+## 5.2
+- Render common Markdown formatting in chat: headings, bold, italic, inline code, strikethrough, lists, and simple pipe tables.
+- Preserve fenced code blocks, copy actions, and HTML preview behavior.

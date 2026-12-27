@@ -25,8 +25,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.leonoremods.diomedes.data.AiSettings
@@ -47,13 +51,68 @@ private fun copy(context: Context, text: String) {
     Toast.makeText(context, "Disalin", Toast.LENGTH_SHORT).show()
 }
 
-/** Splits markdown fences: even parts are text, odd parts are code. */
+/** Renders common Markdown constructs so raw markers are not shown in chat. */
 @Composable
 private fun MessageBody(content: String, onPreview: (Map<String, String>) -> Unit) {
     val context = LocalContext.current
-    content.split("```").forEachIndexed { index, part ->
+    val blocks = content.split("```")
+    blocks.forEachIndexed { index, part ->
         if (index % 2 == 0) {
-            if (part.isNotBlank()) SelectionContainer { Text(part.trim(), fontSize = 14.sp, lineHeight = 21.sp) }
+            val lines = part.lines()
+            var lineIndex = 0
+            while (lineIndex < lines.size) {
+                val raw = lines[lineIndex]
+                val line = raw.trimEnd()
+                when {
+                    line.isBlank() -> Spacer(Modifier.height(5.dp))
+                    line.trimStart().startsWith("|") && line.trimEnd().endsWith("|") -> {
+                        val rowLines = mutableListOf<String>()
+                        while (lineIndex < lines.size && lines[lineIndex].trim().let { it.startsWith("|") && it.endsWith("|") }) {
+                            val candidate = lines[lineIndex].trim()
+                            if (!candidate.matches(Regex("\\|?\\s*:?-{3,}:?\\s*(\\|\\s*:?-{3,}:?\\s*)+\\|?"))) {
+                                rowLines += candidate
+                            }
+                            lineIndex++
+                        }
+                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            rowLines.forEachIndexed { rowIndex, row ->
+                                val cells = row.trim('|').split('|').map { it.trim() }
+                                Row(Modifier.fillMaxWidth().background(if (rowIndex == 0) Color(0xFF29232A) else Color.Transparent).padding(horizontal = 5.dp, vertical = 5.dp)) {
+                                    cells.forEach { cell ->
+                                        Text(inlineMarkdown(cell), modifier = Modifier.weight(1f).padding(end = 6.dp),
+                                            color = Color.White, fontSize = 11.sp, lineHeight = 15.sp)
+                                    }
+                                }
+                                if (rowIndex == 0) HorizontalDivider(color = Color(0xFF51434B))
+                            }
+                        }
+                        continue
+                    }
+                    else -> {
+                        val trimmed = line.trimStart()
+                        val heading = Regex("^(#{1,6})\\s+(.+)$").matchEntire(trimmed)
+                        val bullet = Regex("^[-*+]\\s+(.+)$").matchEntire(trimmed)
+                        val numbered = Regex("^(\\d+)[.)]\\s+(.+)$").matchEntire(trimmed)
+                        when {
+                            heading != null -> {
+                                val level = heading.groupValues[1].length
+                                Text(inlineMarkdown(heading.groupValues[2]), fontSize = when (level) { 1 -> 20.sp; 2 -> 18.sp; 3 -> 16.sp; else -> 14.sp },
+                                    fontWeight = FontWeight.Bold, lineHeight = 23.sp, modifier = Modifier.padding(top = 5.dp, bottom = 2.dp))
+                            }
+                            bullet != null -> Row(Modifier.fillMaxWidth().padding(start = 5.dp), verticalAlignment = Alignment.Top) {
+                                Text("•", color = Accent, modifier = Modifier.padding(end = 8.dp), fontSize = 14.sp)
+                                Text(inlineMarkdown(bullet.groupValues[1]), fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.weight(1f))
+                            }
+                            numbered != null -> Row(Modifier.fillMaxWidth().padding(start = 5.dp), verticalAlignment = Alignment.Top) {
+                                Text("${numbered.groupValues[1]}.", color = Accent, modifier = Modifier.padding(end = 8.dp), fontSize = 14.sp)
+                                Text(inlineMarkdown(numbered.groupValues[2]), fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.weight(1f))
+                            }
+                            else -> Text(inlineMarkdown(trimmed), fontSize = 14.sp, lineHeight = 21.sp)
+                        }
+                    }
+                }
+                lineIndex++
+            }
         } else {
             val first = part.substringBefore('\n', "").trim()
             val language = if (first.length <= 20 && !first.contains(' ')) first else ""
@@ -62,9 +121,8 @@ private fun MessageBody(content: String, onPreview: (Map<String, String>) -> Uni
                 Row(Modifier.fillMaxWidth().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(language.ifEmpty { "kode" }, color = Faded, fontSize = 10.sp, modifier = Modifier.weight(1f))
                     if (language.equals("html", true)) TextButton(onClick = {
-                        // CSS and JS blocks from the same reply are served as style.css / script.js.
                         val files = mutableMapOf("index.html" to code)
-                        content.split("```").filterIndexed { i, _ -> i % 2 == 1 }.forEach { block ->
+                        blocks.filterIndexed { i, _ -> i % 2 == 1 }.forEach { block ->
                             when (block.substringBefore('\n').trim().lowercase()) {
                                 "css" -> files["style.css"] = block.substringAfter('\n')
                                 "js", "javascript" -> files["script.js"] = block.substringAfter('\n')
@@ -81,6 +139,23 @@ private fun MessageBody(content: String, onPreview: (Map<String, String>) -> Uni
             }
         }
     }
+}
+
+private fun inlineMarkdown(source: String): AnnotatedString = buildAnnotatedString {
+    val pattern = Regex("(\\*\\*.+?\\*\\*|(?<!\\*)\\*[^*]+\\*|`[^`]+`|~~.+?~~)")
+    var cursor = 0
+    pattern.findAll(source).forEach { match ->
+        append(source.substring(cursor, match.range.first))
+        val token = match.value
+        when {
+            token.startsWith("**") -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(token.removePrefix("**").removeSuffix("**")) }
+            token.startsWith("~~") -> withStyle(SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)) { append(token.removePrefix("~~").removeSuffix("~~")) }
+            token.startsWith("`") -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = Color(0xFF29232A), color = Color(0xFF91BFFF))) { append(token.removePrefix("`").removeSuffix("`")) }
+            token.startsWith("*") -> withStyle(SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)) { append(token.removePrefix("*").removeSuffix("*")) }
+        }
+        cursor = match.range.last + 1
+    }
+    append(source.substring(cursor))
 }
 
 @Composable
