@@ -238,4 +238,33 @@ class ChatRepository {
             }
         }
     }
+    suspend fun listProviderBModels(settings: AiSettings): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+        require(settings.providerBApiKey.isNotBlank()) { "API Key Provider B belum diisi." }
+        val request = Request.Builder().url(settings.providerBBaseUrl.trimEnd('/') + "/models")
+            .header("Authorization", "Bearer ${settings.providerBApiKey}").get().build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}: ${body.take(400)}")
+            val data = JSONObject(body).optJSONArray("data") ?: JSONArray()
+            buildList {
+                for (i in 0 until data.length()) {
+                    val item = data.optJSONObject(i) ?: continue
+                    val id = item.optString("id")
+                    if (id.isNotBlank()) add((item.optString("name").ifBlank { id }) to id)
+                }
+            }
+        }
+    }
+
+    suspend fun testChat(settings: AiSettings, provider: String, prompt: String): String = withContext(Dispatchers.IO) {
+        val (base, key, model) = when (provider) {
+            "Provider B" -> Triple(settings.providerBBaseUrl, settings.providerBApiKey, settings.providerBModel)
+            "Local" -> Triple(settings.localBaseUrl, "", settings.localModel)
+            else -> Triple(settings.baseUrl, settings.apiKey, settings.model)
+        }
+        require(model.isNotBlank()) { "Model ID belum diisi." }
+        if (provider != "Local") require(key.isNotBlank()) { "API Key $provider belum diisi." }
+        postChat(base, key, model, JSONArray().put(JSONObject().put("role", "user").put("content", prompt)), 0.4)
+    }
+
 }

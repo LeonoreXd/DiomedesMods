@@ -5,11 +5,8 @@ import androidx.core.content.ContextCompat
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -20,10 +17,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import android.provider.Settings as AndroidSettings
+import android.net.Uri
+import android.content.Context
+import android.os.PowerManager
+import androidx.core.app.NotificationManagerCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
-import com.leonoremods.diomedes.actions.DeviceActions
 import com.leonoremods.diomedes.data.*
+import com.leonoremods.diomedes.automation.accessibility.DiomedesAccessibilityService
 import com.leonoremods.diomedes.voice.VoiceController
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
@@ -45,7 +47,7 @@ fun DiomedesApp(
     DiomedesTheme {
         var tab by remember { mutableStateOf("Home") }
         var config by remember { mutableStateOf(settings.load()) }
-        var showSettings by remember { mutableStateOf(false) }
+        var showQuickSettings by remember { mutableStateOf(false) }
         val voiceStatus by Assistant.status.collectAsState()
         val wakeActive by Assistant.standby.collectAsState()
         val messages by Assistant.messages.collectAsState()
@@ -53,7 +55,6 @@ fun DiomedesApp(
         val context = LocalContext.current
         val repo = remember { ChatRepository() }
         val scope = rememberCoroutineScope()
-        val actions = remember { DeviceActions(context) }
         val speaker = remember { Speaker(context) }
 
         fun send(text: String, attachments: List<Attachment> = emptyList()) {
@@ -74,7 +75,7 @@ fun DiomedesApp(
             containerColor = Color(0xFF08080B),
             bottomBar = {
                 NavigationBar(containerColor = Color(0xFF101015), contentColor = Color.White) {
-                    listOf("Home", "Chat", "Control", "Memory").forEach { item ->
+                    listOf("Home", "Chat", "Models", "Settings").forEach { item ->
                         NavigationBarItem(
                             selected = tab == item,
                             onClick = { tab = item },
@@ -83,8 +84,8 @@ fun DiomedesApp(
                                     when (item) {
                                         "Home" -> Icons.Default.Home
                                         "Chat" -> Icons.Default.Forum
-                                        "Control" -> Icons.Default.Tune
-                                        else -> Icons.Default.Bookmark
+                                        "Models" -> Icons.Default.Memory
+                                        else -> Icons.Default.Settings
                                     }, contentDescription = item
                                 )
                             },
@@ -108,8 +109,8 @@ fun DiomedesApp(
                         Text("DIOMEDES", fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
                         Text("MODS INTELLIGENCE SYSTEM", fontSize = 9.sp, color = Muted, letterSpacing = 2.sp)
                     }
-                    IconButton(onClick = { showSettings = true }) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Red)
+                    IconButton(onClick = { showQuickSettings = true }) {
+                        Icon(Icons.Default.Settings, contentDescription = "Quick permissions", tint = Red)
                     }
                 }
             }
@@ -134,8 +135,20 @@ fun DiomedesApp(
                     onChat = { tab = "Chat" }
                 )
                 "Chat" -> ChatScreen(Modifier.padding(padding), config, messages, busy) { text, files -> send(text, files) }
-                "Control" -> ControlScreen(Modifier.padding(padding), actions)
-                else -> MemoryScreen(Modifier.padding(padding), config)
+                "Models" -> ModelTestingScreen(Modifier.padding(padding), config, repo) { updated ->
+                    config = updated
+                    settings.save(updated)
+                }
+                else -> {
+                    // Memory remains part of the AI core; its controls and context are inside the full Settings page.
+                    SettingsScreen(
+                        modifier = Modifier.padding(padding),
+                        current = config,
+                        onBack = { tab = "Home" },
+                        onSave = { updated -> config = updated; settings.save(updated) },
+                        repository = repo
+                    )
+                }
             }
         }
 
@@ -143,16 +156,35 @@ fun DiomedesApp(
             onDispose { speaker.release() }
         }
 
-        if (showSettings) {
-            SettingsDialog(
-                current = config,
-                onDismiss = { showSettings = false },
-                onSave = {
-                    config = it
-                    settings.save(it)
-                    showSettings = false
+        if (showQuickSettings) {
+            val accessibilityEnabled = DiomedesAccessibilityService.instance != null
+            val notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+            val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+            val batteryExempt = powerManager.isIgnoringBatteryOptimizations(context.packageName)
+            AlertDialog(
+                onDismissRequest = { showQuickSettings = false },
+                title = { Text("DEVICE ACCESS & PERMISSIONS", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PermissionToggle("Microphone", audioPermissionGranted) { enabled ->
+                            if (enabled) requestAudioPermission()
+                            else context.startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+                        }
+                        PermissionToggle("Accessibility Service", accessibilityEnabled) {
+                            context.startActivity(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS))
+                        }
+                        PermissionToggle("Notifications", notificationsEnabled) {
+                            val intent = Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
+                            context.startActivity(intent)
+                        }
+                        PermissionToggle("Battery optimization exemption", batteryExempt) {
+                            context.startActivity(Intent(AndroidSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        }
+                        Text("Toggle membuka halaman izin Android. Status akan mengikuti izin sistem setelah kamu kembali.", color = Muted, fontSize = 10.sp)
+                    }
                 },
-                repository = repo
+                confirmButton = { TextButton(onClick = { showQuickSettings = false }) { Text("CLOSE", color = Red) } },
+                containerColor = Color(0xFF17151A)
             )
         }
     }
@@ -224,44 +256,12 @@ private fun StatusCard(title: String, value: String, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun ControlScreen(modifier: Modifier, actions: DeviceActions) {
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
-        Text("DEVICE CONTROL", fontWeight = FontWeight.Black, letterSpacing = 2.sp, fontSize = 17.sp)
-        Text("Aksi lokal yang tersedia.", color = Muted, fontSize = 12.sp)
-        Spacer(Modifier.height(16.dp))
-        var result by remember { mutableStateOf("Pilih aksi untuk menjalankan kontrol perangkat.") }
-        val controls = listOf(
-            "Buka WhatsApp" to "open_app:whatsapp",
-            "Buka YouTube" to "open_app:youtube",
-            "Buka Chrome" to "open_app:chrome",
-            "Nyalakan senter" to "flashlight:on",
-            "Matikan senter" to "flashlight:off",
-            "Volume naik" to "volume:up",
-            "Volume turun" to "volume:down",
-            "Buka pengaturan Android" to "open_settings",
-            "Cek waktu" to "time_now"
-        )
-        controls.forEach { (label, command) ->
-            OutlinedButton(onClick = { result = actions.execute(command) }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(13.dp)) {
-                Text(label, modifier = Modifier.weight(1f))
-                Icon(Icons.Default.ChevronRight, null, tint = Red)
-            }
+private fun PermissionToggle(label: String, enabled: Boolean, onOpen: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text(if (enabled) "Diizinkan / aktif" else "Belum diizinkan / nonaktif", fontSize = 10.sp, color = Muted)
         }
-        Spacer(Modifier.height(12.dp))
-        Text(result, color = Color(0xFFFFA0A8), modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF211318)).padding(14.dp))
-        Spacer(Modifier.height(12.dp))
-        Text("Scroll, tap, dan ketik lintas aplikasi: aktifkan Accessibility Service di Settings, lalu minta lewat suara atau chat.", color = Muted, fontSize = 11.sp)
-    }
-}
-
-@Composable
-private fun MemoryScreen(modifier: Modifier, settings: AiSettings) {
-    Column(modifier.fillMaxSize().padding(20.dp)) {
-        Text("MEMORY CORE", fontWeight = FontWeight.Black, letterSpacing = 2.sp, fontSize = 17.sp)
-        Spacer(Modifier.height(12.dp))
-        Text("System prompt", color = Red, fontWeight = FontWeight.Bold)
-        Text(settings.systemPrompt, color = Muted, fontSize = 13.sp)
-        Spacer(Modifier.height(16.dp))
-        Text("Semua API key disimpan terenkripsi dengan Android Keystore. Riwayat chat hanya di memori sesi.", color = Muted, fontSize = 12.sp)
+        Switch(checked = enabled, onCheckedChange = onOpen)
     }
 }

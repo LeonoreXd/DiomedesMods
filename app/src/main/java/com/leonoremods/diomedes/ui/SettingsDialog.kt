@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,11 +64,12 @@ private fun Toggle(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 @Composable
-internal fun SettingsDialog(current: AiSettings, onDismiss: () -> Unit, onSave: (AiSettings) -> Unit, repository: ChatRepository) {
+internal fun SettingsScreen(modifier: Modifier, current: AiSettings, onBack: () -> Unit, onSave: (AiSettings) -> Unit, repository: ChatRepository) {
     var c by remember { mutableStateOf(current) }
     var status by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var models by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
+    var providerBModels by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
     var installed by remember { mutableStateOf(false) }
     var skillList by remember { mutableStateOf(emptyList<SkillManager.Skill>()) }
     val context = LocalContext.current
@@ -94,13 +97,13 @@ internal fun SettingsDialog(current: AiSettings, onDismiss: () -> Unit, onSave: 
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("DIOMEDES SETTINGS", fontWeight = FontWeight.Black) },
-        text = {
-            Column {
-                if (status.isNotBlank()) Text(status, color = Accent, fontSize = 11.sp)
-                Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+    Column(modifier.fillMaxSize().background(Color(0xFF0B0A0E)).padding(horizontal = 18.dp, vertical = 12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onBack) { Text("BACK", color = Accent) }
+                    Text("DIOMEDES SETTINGS", fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                }
+                if (status.isNotBlank()) Text(status, color = Accent, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                     Section("AI BRAIN · THIRTYSTORE")
                     Field("API Key", c.apiKey, true) { c = c.copy(apiKey = it) }
                     Field("Base URL", c.baseUrl) { c = c.copy(baseUrl = it) }
@@ -120,6 +123,15 @@ internal fun SettingsDialog(current: AiSettings, onDismiss: () -> Unit, onSave: 
                     Field("Provider B Base URL", c.providerBBaseUrl) { c = c.copy(providerBBaseUrl = it) }
                     Field("Provider B API Key", c.providerBApiKey, true) { c = c.copy(providerBApiKey = it) }
                     Field("Provider B Model ID", c.providerBModel) { c = c.copy(providerBModel = it) }
+                    OutlinedButton(enabled = !loading, onClick = {
+                        task("Memuat model Provider B") {
+                            providerBModels = repository.listProviderBModels(c)
+                            "Ditemukan ${providerBModels.size} model Provider B."
+                        }
+                    }) { Text("MUAT DAFTAR MODEL PROVIDER B") }
+                    providerBModels.take(40).forEach { (name, id) ->
+                        TextButton(onClick = { c = c.copy(providerBModel = id) }) { Text("$name · $id", fontSize = 10.sp) }
+                    }
                     OutlinedButton(enabled = !loading, onClick = {
                         task("Tes Provider B") { repository.testProviderB(c).take(180) }
                     }) { Text("TEST PROVIDER B") }
@@ -239,31 +251,32 @@ internal fun SettingsDialog(current: AiSettings, onDismiss: () -> Unit, onSave: 
                     }
 
                     Section("GITHUB")
-                    Field("Personal Access Token", c.githubToken, true) { c = c.copy(githubToken = it) }
+                    Field("GitHub OAuth / Fine-grained token", c.githubToken, true) { c = c.copy(githubToken = it) }
                     Field("Repo (owner/nama)", c.githubRepo) { c = c.copy(githubRepo = it) }
                     Field("Branch", c.githubBranch) { c = c.copy(githubBranch = it) }
                     OutlinedButton(enabled = !loading, onClick = {
                         task("Tes GitHub") { withContext(Dispatchers.IO) { GitHub(c).test() } }
                     }) { Text("Test GitHub") }
-                    Text("Beri token izin Contents hanya untuk repo ini. File yang dibaca AI dikirim ke AI Brain.", fontSize = 10.sp)
+                    Text("Gunakan GitHub OAuth access token atau fine-grained PAT dengan izin Contents untuk repository yang dipilih. Simpan token secara privat.", fontSize = 10.sp)
+
+                    Section("MEMORY · CONTEXT")
+                    Text("Hybrid Memory tetap aktif sebagai bagian dari AI Core. Riwayat chat sesi dan konteks skill dipakai bersama oleh model yang dikonfigurasi.", fontSize = 10.sp, color = Color.LightGray)
 
                     Section("PERSONALITY")
                     OutlinedTextField(c.systemPrompt, { c = c.copy(systemPrompt = it) }, modifier = Modifier.fillMaxWidth(),
                         label = { Text("System prompt") }, minLines = 3)
                     Text("Semua API key disimpan terenkripsi dengan Android Keystore.", fontSize = 10.sp)
                 }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                onSave(c.copy(apiKey = c.apiKey.trim(), baseUrl = c.baseUrl.trim().trimEnd('/'), model = c.model.trim(),
-                    sttApiKey = c.sttApiKey.trim(), githubToken = c.githubToken.trim(), githubRepo = c.githubRepo.trim(),
-                    githubBranch = c.githubBranch.trim().ifEmpty { "main" }, ttsApiKey = c.ttsApiKey.trim(), elevenLabsApiKey = c.elevenLabsApiKey.trim(),
-                    providerBBaseUrl = c.providerBBaseUrl.trim().trimEnd('/'), providerBApiKey = c.providerBApiKey.trim(),
-                    providerBModel = c.providerBModel.trim(), localBaseUrl = c.localBaseUrl.trim().trimEnd('/'), localModel = c.localModel.trim()))
-            }) { Text("SAVE", color = Accent) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL") } },
-        containerColor = Color(0xFF17151A)
-    )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onBack) { Text("CANCEL", color = Color.LightGray) }
+                    TextButton(onClick = {
+                        onSave(c.copy(apiKey = c.apiKey.trim(), baseUrl = c.baseUrl.trim().trimEnd('/'), model = c.model.trim(),
+                            sttApiKey = c.sttApiKey.trim(), githubToken = c.githubToken.trim(), githubRepo = c.githubRepo.trim(),
+                            githubBranch = c.githubBranch.trim().ifEmpty { "main" }, ttsApiKey = c.ttsApiKey.trim(), elevenLabsApiKey = c.elevenLabsApiKey.trim(),
+                            providerBBaseUrl = c.providerBBaseUrl.trim().trimEnd('/'), providerBApiKey = c.providerBApiKey.trim(),
+                            providerBModel = c.providerBModel.trim(), localBaseUrl = c.localBaseUrl.trim().trimEnd('/'), localModel = c.localModel.trim()))
+                        status = "Settings saved."
+                    }) { Text("SAVE", color = Accent, fontWeight = FontWeight.Bold) }
+                }
+}
 }
