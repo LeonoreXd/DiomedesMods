@@ -41,6 +41,15 @@ data class AiSettings(
     val githubToken: String = "",
     val githubRepo: String = "",
     val githubBranch: String = "main",
+    // Multi-model collaboration. Provider A remains the existing ThirtyStore gateway.
+    val providerBBaseUrl: String = "https://api.groq.com/openai/v1",
+    val providerBApiKey: String = "",
+    val providerBModel: String = "openai/gpt-oss-20b",
+    val localBaseUrl: String = "http://127.0.0.1:8080/v1",
+    val localModel: String = "local-model",
+    val useProviderBReview: Boolean = false,
+    val useLocalPlanner: Boolean = false,
+    val skillsEnabled: Boolean = true,
     val speakReplies: Boolean = true,
     val enableAiActions: Boolean = true
 )
@@ -86,6 +95,14 @@ class SecureSettings(context: Context) {
                 githubToken = s("githubToken", ""),
                 githubRepo = s("githubRepo", ""),
                 githubBranch = s("githubBranch", "main"),
+                providerBBaseUrl = s("providerBBaseUrl", d.providerBBaseUrl),
+                providerBApiKey = s("providerBApiKey", ""),
+                providerBModel = s("providerBModel", d.providerBModel),
+                localBaseUrl = s("localBaseUrl", d.localBaseUrl),
+                localModel = s("localModel", d.localModel),
+                useProviderBReview = j.optBoolean("useProviderBReview", false),
+                useLocalPlanner = j.optBoolean("useLocalPlanner", false),
+                skillsEnabled = j.optBoolean("skillsEnabled", true),
                 speakReplies = j.optBoolean("speakReplies", true),
                 enableAiActions = j.optBoolean("enableAiActions", true)
             )
@@ -103,11 +120,16 @@ class SecureSettings(context: Context) {
             "ttsApiKey" to v.ttsApiKey, "ttsModelId" to v.ttsModelId, "ttsFallbackModelId" to v.ttsFallbackModelId,
             "ttsVoiceId" to v.ttsVoiceId, "ttsBaseUrl" to v.ttsBaseUrl, "wakePhrase" to v.wakePhrase,
             "wakeAliases" to v.wakeAliases, "githubToken" to v.githubToken,
-            "githubRepo" to v.githubRepo, "githubBranch" to v.githubBranch
+            "githubRepo" to v.githubRepo, "githubBranch" to v.githubBranch,
+            "providerBBaseUrl" to v.providerBBaseUrl, "providerBApiKey" to v.providerBApiKey,
+            "providerBModel" to v.providerBModel, "localBaseUrl" to v.localBaseUrl,
+            "localModel" to v.localModel
         ).forEach { (key, value) -> j.put(key, value) }
         j.put("ttsSpeed", v.ttsSpeed.toDouble()).put("wakeSensitivity", v.wakeSensitivity.toDouble())
         j.put("automationEnabled", v.automationEnabled).put("speakReplies", v.speakReplies)
         j.put("enableAiActions", v.enableAiActions)
+        j.put("useProviderBReview", v.useProviderBReview).put("useLocalPlanner", v.useLocalPlanner)
+        j.put("skillsEnabled", v.skillsEnabled)
         prefs.edit().putString("settings", encrypt(j.toString())).apply()
     }
 

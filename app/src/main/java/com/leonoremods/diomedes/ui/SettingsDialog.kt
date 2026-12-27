@@ -2,6 +2,9 @@ package com.leonoremods.diomedes.ui
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.leonoremods.diomedes.data.SkillManager
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -65,18 +68,29 @@ internal fun SettingsDialog(current: AiSettings, onDismiss: () -> Unit, onSave: 
     var loading by remember { mutableStateOf(false) }
     var models by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
     var installed by remember { mutableStateOf(false) }
+    var skillList by remember { mutableStateOf(emptyList<SkillManager.Skill>()) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val speaker = remember { Speaker(context) }
-    DisposableEffect(Unit) { onDispose { speaker.release() } }
-    LaunchedEffect(Unit) { installed = VoskModelStore.isInstalled(context) }
-
     fun task(label: String, block: suspend () -> String) {
         loading = true
         status = "$label…"
         scope.launch {
             status = try { block() } catch (e: Exception) { e.message ?: "Gagal." }
             loading = false
+        }
+    }
+
+    DisposableEffect(Unit) { onDispose { speaker.release() } }
+    LaunchedEffect(Unit) {
+        installed = VoskModelStore.isInstalled(context)
+        skillList = SkillManager.installed(context)
+    }
+    val skillPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) task("Memasang skill") {
+            val skill = withContext(Dispatchers.IO) { SkillManager.install(context, uri) }
+            skillList = SkillManager.installed(context)
+            "Skill ${skill.name} v${skill.version} berhasil dipasang. Restart percakapan agar instruksinya dimuat."
         }
     }
 
@@ -100,6 +114,45 @@ internal fun SettingsDialog(current: AiSettings, onDismiss: () -> Unit, onSave: 
                     models.take(40).forEach { (name, id) ->
                         TextButton(onClick = { c = c.copy(model = id) }) { Text("$name · $id", fontSize = 10.sp) }
                     }
+
+                    Section("MULTI-MODEL INTELLIGENCE")
+                    Text("Provider A tetap memakai gateway utama yang sudah kamu gunakan.", fontSize = 10.sp)
+                    Field("Provider B Base URL", c.providerBBaseUrl) { c = c.copy(providerBBaseUrl = it) }
+                    Field("Provider B API Key", c.providerBApiKey, true) { c = c.copy(providerBApiKey = it) }
+                    Field("Provider B Model ID", c.providerBModel) { c = c.copy(providerBModel = it) }
+                    OutlinedButton(enabled = !loading, onClick = {
+                        task("Tes Provider B") { repository.testProviderB(c).take(180) }
+                    }) { Text("TEST PROVIDER B") }
+                    Toggle("Aktifkan review Provider B setelah jawaban utama", c.useProviderBReview) { c = c.copy(useProviderBReview = it) }
+                    Text("Provider B hanya mengulas jawaban; tidak mendapat akses eksekusi tool. Review menambah pemakaian token Provider B.", fontSize = 10.sp)
+                    Field("Local model Base URL", c.localBaseUrl) { c = c.copy(localBaseUrl = it) }
+                    Field("Local model ID", c.localModel) { c = c.copy(localModel = it) }
+                    OutlinedButton(enabled = !loading, onClick = {
+                        task("Tes local model") { repository.testLocalPlanner(c).take(180) }
+                    }) { Text("TEST LOCAL MODEL") }
+                    Toggle("Gunakan local model sebagai planner", c.useLocalPlanner) { c = c.copy(useLocalPlanner = it) }
+                    Text("Local endpoint harus OpenAI-compatible. Contoh: llama.cpp llama-server di Termux pada 127.0.0.1:8080. Jika server mati, planner dilewati.", fontSize = 10.sp)
+
+                    Section("SKILL MANAGER · ZIP")
+                    Toggle("Aktifkan instruksi skill terpasang", c.skillsEnabled) { c = c.copy(skillsEnabled = it) }
+                    OutlinedButton(enabled = !loading, onClick = { skillPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }) {
+                        Text("IMPORT SKILL ZIP")
+                    }
+                    if (skillList.isEmpty()) Text("Belum ada skill terpasang.", fontSize = 11.sp)
+                    skillList.forEach { skill ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(skill.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("${skill.id} · v${skill.version}", fontSize = 10.sp, color = Color.Gray)
+                                Text(skill.description, fontSize = 10.sp, color = Color.Gray)
+                            }
+                            TextButton(onClick = {
+                                SkillManager.remove(context, skill.id)
+                                skillList = SkillManager.installed(context)
+                            }) { Text("REMOVE", color = Accent) }
+                        }
+                    }
+                    Text("Keamanan v5.3: ZIP hanya boleh berisi manifest.json dan SKILL.md serta aset data. Script/executable ditolak dan tidak pernah dijalankan.", fontSize = 10.sp)
 
                     Section("WAKE WORD · VOSK OFFLINE")
                     Text(if (installed) "Model terpasang." else "Model belum ada (±40 MB, sekali download).", fontSize = 11.sp)
@@ -205,7 +258,9 @@ internal fun SettingsDialog(current: AiSettings, onDismiss: () -> Unit, onSave: 
             TextButton(onClick = {
                 onSave(c.copy(apiKey = c.apiKey.trim(), baseUrl = c.baseUrl.trim().trimEnd('/'), model = c.model.trim(),
                     sttApiKey = c.sttApiKey.trim(), githubToken = c.githubToken.trim(), githubRepo = c.githubRepo.trim(),
-                    githubBranch = c.githubBranch.trim().ifEmpty { "main" }, ttsApiKey = c.ttsApiKey.trim(), elevenLabsApiKey = c.elevenLabsApiKey.trim()))
+                    githubBranch = c.githubBranch.trim().ifEmpty { "main" }, ttsApiKey = c.ttsApiKey.trim(), elevenLabsApiKey = c.elevenLabsApiKey.trim(),
+                    providerBBaseUrl = c.providerBBaseUrl.trim().trimEnd('/'), providerBApiKey = c.providerBApiKey.trim(),
+                    providerBModel = c.providerBModel.trim(), localBaseUrl = c.localBaseUrl.trim().trimEnd('/'), localModel = c.localModel.trim()))
             }) { Text("SAVE", color = Accent) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL") } },

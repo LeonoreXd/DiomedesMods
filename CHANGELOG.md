@@ -1,50 +1,36 @@
-# v5.1
+# v5.3
 
-- Latih wake word dengan suara sendiri.
-- Percakapan lanjutan juga jalan di STT android.
+- Add Provider B configuration with independent base URL, API key, and model ID.
+- Add optional Provider B answer review; reviewer cannot call device or file tools.
+- Add optional local OpenAI-compatible planner endpoint (for example llama.cpp llama-server in Termux).
+- Add Skill Manager ZIP import, installed skill listing, and removal.
+- Skill ZIP requires manifest.json and SKILL.md; rejects path traversal, oversized entries, and executable/script payloads.
+- Installed SKILL.md instructions can be added to the assistant context when enabled.
+- Provider A / existing ThirtyStore gateway remains the primary model and default behavior remains unchanged.
 
-# v5.0
+## Skill ZIP format
 
-Belum di-compile dan belum diuji di perangkat.
+```text
+my-skill.zip
+├── manifest.json
+└── SKILL.md
+```
 
-- Chat: lampirkan foto, PDF (5 halaman pertama sebagai gambar), DOCX, ZIP, dan file teks/kode.
-- AI bisa membuat file atau ZIP, disimpan lewat tombol Simpan.
-- Blok kode dengan tombol SALIN, plus Salin semua.
-- Chat otomatis scroll ke bawah; kode tidak dibacakan TTS.
-- Fix WA Business dan jeda setelah membuka aplikasi.
-- Batas waktu respons AI 300 detik.
-- GitHub: AI bisa membaca repo; push file hasil AI lewat tombol dengan konfirmasi.
-- Preview HTML dari blok kode atau file ZIP.
-- Ikon launcher baru.
+Example manifest:
 
-# v0.4.0
+```json
+{
+  "id": "my-skill",
+  "name": "My Skill",
+  "version": "1.0.0",
+  "description": "Short description"
+}
+```
 
-Belum di-compile dan belum diuji di perangkat.
+Scripts and executable extensions are intentionally not run in v5.3. A sandboxed tool runtime and explicit tool API contract are required before executable skills can be enabled.
 
-## Diimplementasikan (kode)
-- Wake word lokal Vosk (grammar), download model di Settings.
-- Foreground service mikrofon, notifikasi Open / Stop.
-- Alur wake -> rekam -> STT -> ThirtyStore -> tool -> TTS -> follow-up.
-- Interupsi dengan mengucapkan wake word saat Diomedes berpikir/bicara.
-- STT HTTP (OpenRouter / OpenAI-compatible), TTS (Android / OpenRouter / ElevenLabs), model fallback.
-- Accessibility: scroll, tap, long press, ketik, back, home, baca layar, konfirmasi aksi sensitif.
+## Notes
 
-## Butuh API key
-- ThirtyStore (AI), OpenRouter (STT/TTS), ElevenLabs (opsional).
-
-## Butuh uji di HP
-- Akurasi wake word ("diomedes" bukan kata Inggris umum; atur alias), echo speaker,
-  gesture di aplikasi lain, batas baterai tiap merek.
-
-## Belum ada
-- STT/TTS streaming dan realtime WebSocket (model Inworld realtime), full-duplex.
-- Barge-in tanpa wake word, routing Bluetooth khusus.
-- Deteksi wake word saat STT "android" sedang merekam.
-
-## Berubah dari v0.3.0
-- Standby berbasis SpeechRecognizer diganti Vosk.
-- Chip Deepgram/ElevenLabs STT dan Realtime (belum punya adapter) dihapus dari UI.
-
-## 5.2
-- Render common Markdown formatting in chat: headings, bold, italic, inline code, strikethrough, lists, and simple pipe tables.
-- Preserve fenced code blocks, copy actions, and HTML preview behavior.
+- Provider B review and local planning are opt-in to avoid unexpected API usage.
+- Local planner requires a running OpenAI-compatible server reachable from the Android device.
+- Build and device testing are still required before production use.

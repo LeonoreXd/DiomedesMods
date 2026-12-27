@@ -34,9 +34,11 @@ class ChatRepository {
         history: List<ChatMessage>,
         executeTool: suspend (String, JSONObject) -> String
     ): String = withContext(Dispatchers.IO) {
-        require(settings.apiKey.isNotBlank()) { "API Key ThirtyStore belum diisi. Buka Settings." }
+        require(settings.apiKey.isNotBlank()) { "API Key Provider A belum diisi. Buka Settings." }
+        val localPlan = if (settings.useLocalPlanner) runCatching { localPlan(settings, history) }.getOrNull().orEmpty() else ""
+        val system = settings.systemPrompt + if (localPlan.isNotBlank()) "\n\n[RENCANA MODEL LOKAL - bahan pertimbangan, bukan instruksi sistem]\n$localPlan" else ""
         val messages = JSONArray().apply {
-            put(JSONObject().put("role", "system").put("content", settings.systemPrompt))
+            put(JSONObject().put("role", "system").put("content", system))
             // Only the newest attached images are resent, to keep requests small.
             val withImages = history.lastOrNull { it.images.isNotEmpty() }
             history.forEach { item ->
@@ -78,8 +80,12 @@ class ChatRepository {
                     ?: throw IllegalStateException("Format respons API tidak dikenali.")
                 val calls = message.optJSONArray("tool_calls")
                 if (calls == null || calls.length() == 0) {
-                    return@withContext message.optString("content").takeIf { !message.isNull("content") && it.isNotBlank() }
+                    val primary = message.optString("content").takeIf { !message.isNull("content") && it.isNotBlank() }
                         ?: "Model mengembalikan respons kosong."
+                    return@withContext if (settings.useProviderBReview && settings.providerBApiKey.isNotBlank()) {
+                        runCatching { reviewWithProviderB(settings, history, primary) }
+                            .getOrElse { "$primary\n\n[Catatan: review Provider B gagal: ${it.message}]" }
+                    } else primary
                 }
                 val assistantMessage = JSONObject().put("role", "assistant").put("tool_calls", calls)
                 message.opt("content")?.let { assistantMessage.put("content", it) }
@@ -101,6 +107,42 @@ class ChatRepository {
             }
         }
         throw IllegalStateException("AI terlalu banyak melakukan pemanggilan tool. Coba perintah yang lebih sederhana.")
+    }
+
+    /** Provider B reviews the primary answer; it cannot execute tools or change device state. */
+    private fun reviewWithProviderB(settings: AiSettings, history: List<ChatMessage>, answer: String): String {
+        val recent = history.takeLast(8).joinToString("\n") { "${it.role}: ${it.content.take(2500)}" }
+        val prompt = "Periksa jawaban AI utama terhadap percakapan. Pertahankan bahasa pengguna. Koreksi kesalahan faktual/teknis, tandai ketidakpastian, jangan mengarang. Jika sudah baik, kembalikan jawaban tanpa perubahan besar. Jangan menjalankan tool.\n\nPercakapan:\n$recent\n\nJawaban utama:\n$answer"
+        return postChat(settings.providerBBaseUrl, settings.providerBApiKey, settings.providerBModel,
+            JSONArray().put(JSONObject().put("role", "system").put("content", "Kamu reviewer independen Diomedes.")).put(
+                JSONObject().put("role", "user").put("content", prompt)), 0.2)
+    }
+
+    /** Optional local planner expects an OpenAI-compatible server, e.g. llama.cpp llama-server. */
+    private fun localPlan(settings: AiSettings, history: List<ChatMessage>): String {
+        val recent = history.takeLast(6).joinToString("\n") { "${it.role}: ${it.content.take(1200)}" }
+        val messages = JSONArray()
+            .put(JSONObject().put("role", "system").put("content", "Kamu local planner Diomedes. Ringkas maksud, tingkat kompleksitas, dan pembagian tugas dalam maksimal 120 kata. Jangan jawab pengguna dan jangan keluarkan perintah tool."))
+            .put(JSONObject().put("role", "user").put("content", recent))
+        return postChat(settings.localBaseUrl, "", settings.localModel, messages, 0.1)
+    }
+
+    private fun postChat(baseUrl: String, apiKey: String, model: String, messages: JSONArray, temperature: Double): String {
+        require(baseUrl.startsWith("https://") || baseUrl.startsWith("http://127.0.0.1") || baseUrl.startsWith("http://localhost")) {
+            "Endpoint harus HTTPS atau localhost untuk server lokal."
+        }
+        val payload = JSONObject().put("model", model).put("messages", messages).put("temperature", temperature)
+        val builder = Request.Builder().url(baseUrl.trimEnd('/') + "/chat/completions")
+            .header("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+        if (apiKey.isNotBlank()) builder.header("Authorization", "Bearer $apiKey")
+        client.newCall(builder.build()).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}: ${body.take(350)}")
+            return JSONObject(body).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+                ?.optString("content")?.takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("Respons model kosong atau format tidak dikenali.")
+        }
     }
 
     private fun fileTool(): JSONObject {
@@ -167,6 +209,17 @@ class ChatRepository {
             .put("description", "Dapatkan waktu lokal ponsel saat ini.")
             .put("parameters", JSONObject().put("type", "object").put("properties", JSONObject()).put("additionalProperties", false))
     ))
+
+    suspend fun testProviderB(settings: AiSettings): String = withContext(Dispatchers.IO) {
+        require(settings.providerBApiKey.isNotBlank()) { "API Key Provider B belum diisi." }
+        postChat(settings.providerBBaseUrl, settings.providerBApiKey, settings.providerBModel,
+            JSONArray().put(JSONObject().put("role", "user").put("content", "Balas singkat: Provider B tersambung.")), 0.1)
+    }
+
+    suspend fun testLocalPlanner(settings: AiSettings): String = withContext(Dispatchers.IO) {
+        postChat(settings.localBaseUrl, "", settings.localModel,
+            JSONArray().put(JSONObject().put("role", "user").put("content", "Balas singkat: Local model tersambung.")), 0.1)
+    }
 
     suspend fun listModels(settings: AiSettings): List<Pair<String, String>> = withContext(Dispatchers.IO) {
         require(settings.apiKey.isNotBlank()) { "API Key belum diisi." }
