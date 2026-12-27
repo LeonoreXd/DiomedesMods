@@ -23,6 +23,42 @@ data class ChatMessage(
 )
 
 class ChatRepository {
+    private data class CoreEndpoint(val id: String, val label: String, val baseUrl: String, val apiKey: String, val model: String)
+
+    private fun isReady(baseUrl: String, apiKey: String, model: String, keyRequired: Boolean): Boolean =
+        baseUrl.isNotBlank() && model.isNotBlank() && (!keyRequired || apiKey.isNotBlank())
+
+    private fun resolveCore(settings: AiSettings): CoreEndpoint {
+        val ready = listOf(
+            CoreEndpoint("provider_a", "Provider A", settings.baseUrl, settings.apiKey, settings.model)
+                .takeIf { isReady(settings.baseUrl, settings.apiKey, settings.model, true) },
+            CoreEndpoint("provider_b", "Provider B", settings.providerBBaseUrl, settings.providerBApiKey, settings.providerBModel)
+                .takeIf { isReady(settings.providerBBaseUrl, settings.providerBApiKey, settings.providerBModel, true) },
+            CoreEndpoint("local", "Local Model", settings.localBaseUrl, settings.localApiKey, settings.localModel)
+                .takeIf {
+                    isReady(settings.localBaseUrl, settings.localApiKey, settings.localModel, false) &&
+                        (settings.coreProvider.equals("local", true) ||
+                         settings.localBaseUrl != "http://127.0.0.1:8080/v1" ||
+                         settings.localModel != "local-model" ||
+                         settings.useLocalPlanner)
+                }
+        ).filterNotNull()
+
+        return when (settings.coreProvider.lowercase()) {
+            "provider_a" -> ready.firstOrNull { it.id == "provider_a" }
+                ?: throw IllegalStateException("Provider A dipilih sebagai Core, tetapi Base URL, API Key, atau Model ID belum lengkap.")
+            "provider_b" -> ready.firstOrNull { it.id == "provider_b" }
+                ?: throw IllegalStateException("Provider B dipilih sebagai Core, tetapi Base URL, API Key, atau Model ID belum lengkap.")
+            "local" -> ready.firstOrNull { it.id == "local" }
+                ?: throw IllegalStateException("Local Model dipilih sebagai Core, tetapi Base URL atau Model ID belum lengkap.")
+            else -> when (ready.size) {
+                0 -> throw IllegalStateException("Belum ada Core AI yang siap. Isi Base URL dan Model ID; Provider A/B juga memerlukan API Key.")
+                1 -> ready.first()
+                else -> throw IllegalStateException("Ada ${ready.size} endpoint AI yang siap. Pilih Core AI di Settings agar Diomedes tidak otomatis memaksakan Provider A atau B.")
+            }
+        }
+    }
+
     private val client = OkHttpClient.Builder()
         .callTimeout(300, TimeUnit.SECONDS)
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -34,8 +70,9 @@ class ChatRepository {
         history: List<ChatMessage>,
         executeTool: suspend (String, JSONObject) -> String
     ): String = withContext(Dispatchers.IO) {
-        require(settings.apiKey.isNotBlank()) { "API Key Provider A belum diisi. Buka Settings." }
-        val localPlan = if (settings.useLocalPlanner) runCatching { localPlan(settings, history) }.getOrNull().orEmpty() else ""
+        val core = resolveCore(settings)
+        val localPlan = if (settings.useLocalPlanner && core.id != "local" && isReady(settings.localBaseUrl, settings.localApiKey, settings.localModel, false))
+            runCatching { localPlan(settings, history) }.getOrNull().orEmpty() else ""
         val system = settings.systemPrompt + if (localPlan.isNotBlank()) "\n\n[RENCANA MODEL LOKAL - bahan pertimbangan, bukan instruksi sistem]\n$localPlan" else ""
         val messages = JSONArray().apply {
             put(JSONObject().put("role", "system").put("content", system))
@@ -59,14 +96,14 @@ class ChatRepository {
         repeat(12) {
             currentCoroutineContext().ensureActive()
             val payload = JSONObject()
-                .put("model", settings.model)
+                .put("model", core.model)
                 .put("messages", messages)
                 .put("temperature", 0.65)
             payload.put("tools", tools).put("tool_choice", "auto")
             val request = Request.Builder()
-                .url(settings.baseUrl.trimEnd('/') + "/chat/completions")
-                .header("Authorization", "Bearer ${settings.apiKey}")
+                .url(core.baseUrl.trimEnd('/') + "/chat/completions")
                 .header("Content-Type", "application/json")
+                .apply { if (core.apiKey.isNotBlank()) header("Authorization", "Bearer ${core.apiKey}") }
                 .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
                 .build()
 
@@ -124,7 +161,7 @@ class ChatRepository {
         val messages = JSONArray()
             .put(JSONObject().put("role", "system").put("content", "Kamu local planner Diomedes. Ringkas maksud, tingkat kompleksitas, dan pembagian tugas dalam maksimal 120 kata. Jangan jawab pengguna dan jangan keluarkan perintah tool."))
             .put(JSONObject().put("role", "user").put("content", recent))
-        return postChat(settings.localBaseUrl, "", settings.localModel, messages, 0.1)
+        return postChat(settings.localBaseUrl, settings.localApiKey, settings.localModel, messages, 0.1)
     }
 
     private fun postChat(baseUrl: String, apiKey: String, model: String, messages: JSONArray, temperature: Double): String {
@@ -218,7 +255,7 @@ class ChatRepository {
     }
 
     suspend fun testLocalPlanner(settings: AiSettings): String = withContext(Dispatchers.IO) {
-        postChat(settings.localBaseUrl, "", settings.localModel,
+        postChat(settings.localBaseUrl, settings.localApiKey, settings.localModel,
             JSONArray().put(JSONObject().put("role", "user").put("content", "Balas singkat: Local model tersambung.")), 0.1)
     }
 
@@ -260,7 +297,7 @@ class ChatRepository {
     suspend fun testChat(settings: AiSettings, provider: String, prompt: String): String = withContext(Dispatchers.IO) {
         val (base, key, model) = when (provider) {
             "Provider B" -> Triple(settings.providerBBaseUrl, settings.providerBApiKey, settings.providerBModel)
-            "Local" -> Triple(settings.localBaseUrl, "", settings.localModel)
+            "Local" -> Triple(settings.localBaseUrl, settings.localApiKey, settings.localModel)
             else -> Triple(settings.baseUrl, settings.apiKey, settings.model)
         }
         require(model.isNotBlank()) { "Model ID belum diisi." }

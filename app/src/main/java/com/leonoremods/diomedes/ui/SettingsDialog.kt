@@ -104,7 +104,22 @@ internal fun SettingsScreen(modifier: Modifier, current: AiSettings, onBack: () 
                 }
                 if (status.isNotBlank()) Text(status, color = Accent, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                    Section("AI BRAIN · THIRTYSTORE")
+                    Section("CORE AI · PILIH OTAK UTAMA")
+                    Text("Pilih endpoint yang menjadi otak utama. Auto hanya bekerja jika tepat satu endpoint siap; jika beberapa endpoint siap, pilih salah satunya agar tidak ada provider yang dipaksakan.", fontSize = 10.sp, color = Color.Gray)
+                    Choice(listOf("Auto", "Provider A", "Provider B", "Local"), when (c.coreProvider) {
+                        "provider_a" -> "Provider A"
+                        "provider_b" -> "Provider B"
+                        "local" -> "Local"
+                        else -> "Auto"
+                    }) { selected ->
+                        c = c.copy(coreProvider = when (selected) {
+                            "Provider A" -> "provider_a"
+                            "Provider B" -> "provider_b"
+                            "Local" -> "local"
+                            else -> "auto"
+                        })
+                    }
+                    Section("PROVIDER A · GATEWAY")
                     Field("API Key", c.apiKey, true) { c = c.copy(apiKey = it) }
                     Field("Base URL", c.baseUrl) { c = c.copy(baseUrl = it) }
                     Field("Model ID", c.model) { c = c.copy(model = it) }
@@ -138,6 +153,7 @@ internal fun SettingsScreen(modifier: Modifier, current: AiSettings, onBack: () 
                     Toggle("Aktifkan review Provider B setelah jawaban utama", c.useProviderBReview) { c = c.copy(useProviderBReview = it) }
                     Text("Provider B hanya mengulas jawaban; tidak mendapat akses eksekusi tool. Review menambah pemakaian token Provider B.", fontSize = 10.sp)
                     Field("Local model Base URL", c.localBaseUrl) { c = c.copy(localBaseUrl = it) }
+                    Field("Local model API Key (opsional)", c.localApiKey, true) { c = c.copy(localApiKey = it) }
                     Field("Local model ID", c.localModel) { c = c.copy(localModel = it) }
                     OutlinedButton(enabled = !loading, onClick = {
                         task("Tes local model") { repository.testLocalPlanner(c).take(180) }
@@ -274,7 +290,8 @@ internal fun SettingsScreen(modifier: Modifier, current: AiSettings, onBack: () 
                             sttApiKey = c.sttApiKey.trim(), githubToken = c.githubToken.trim(), githubRepo = c.githubRepo.trim(),
                             githubBranch = c.githubBranch.trim().ifEmpty { "main" }, ttsApiKey = c.ttsApiKey.trim(), elevenLabsApiKey = c.elevenLabsApiKey.trim(),
                             providerBBaseUrl = c.providerBBaseUrl.trim().trimEnd('/'), providerBApiKey = c.providerBApiKey.trim(),
-                            providerBModel = c.providerBModel.trim(), localBaseUrl = c.localBaseUrl.trim().trimEnd('/'), localModel = c.localModel.trim()))
+                            providerBModel = c.providerBModel.trim(), coreProvider = c.coreProvider,
+                            localBaseUrl = c.localBaseUrl.trim().trimEnd('/'), localApiKey = c.localApiKey.trim(), localModel = c.localModel.trim()))
                         status = "Settings saved."
                     }) { Text("SAVE", color = Accent, fontWeight = FontWeight.Bold) }
                 }

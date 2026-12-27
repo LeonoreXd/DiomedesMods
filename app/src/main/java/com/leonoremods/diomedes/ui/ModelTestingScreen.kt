@@ -82,7 +82,7 @@ internal fun ModelTestingScreen(
                 Text("API key: " + when (provider) {
                     "Provider A" -> if (settings.apiKey.isBlank()) "Belum diisi" else "Terbaca · tersimpan terenkripsi"
                     "Provider B" -> if (settings.providerBApiKey.isBlank()) "Belum diisi" else "Terbaca · tersimpan terenkripsi"
-                    else -> "Tidak diperlukan untuk local endpoint"
+                    else -> if (settings.localApiKey.isBlank()) "Opsional · tidak diisi" else "Terbaca · tersimpan terenkripsi"
                 }, color = TestMuted, fontSize = 10.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(enabled = !busy, onClick = {

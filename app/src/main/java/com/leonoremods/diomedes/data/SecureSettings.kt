@@ -45,7 +45,10 @@ data class AiSettings(
     val providerBBaseUrl: String = "https://api.groq.com/openai/v1",
     val providerBApiKey: String = "",
     val providerBModel: String = "openai/gpt-oss-20b",
+    // Core can be selected explicitly or auto-resolved when exactly one endpoint is configured.
+    val coreProvider: String = "auto",
     val localBaseUrl: String = "http://127.0.0.1:8080/v1",
+    val localApiKey: String = "",
     val localModel: String = "local-model",
     val useProviderBReview: Boolean = false,
     val useLocalPlanner: Boolean = false,
@@ -98,7 +101,9 @@ class SecureSettings(context: Context) {
                 providerBBaseUrl = s("providerBBaseUrl", d.providerBBaseUrl),
                 providerBApiKey = s("providerBApiKey", ""),
                 providerBModel = s("providerBModel", d.providerBModel),
+                coreProvider = s("coreProvider", d.coreProvider),
                 localBaseUrl = s("localBaseUrl", d.localBaseUrl),
+                localApiKey = s("localApiKey", ""),
                 localModel = s("localModel", d.localModel),
                 useProviderBReview = j.optBoolean("useProviderBReview", false),
                 useLocalPlanner = j.optBoolean("useLocalPlanner", false),
@@ -122,7 +127,8 @@ class SecureSettings(context: Context) {
             "wakeAliases" to v.wakeAliases, "githubToken" to v.githubToken,
             "githubRepo" to v.githubRepo, "githubBranch" to v.githubBranch,
             "providerBBaseUrl" to v.providerBBaseUrl, "providerBApiKey" to v.providerBApiKey,
-            "providerBModel" to v.providerBModel, "localBaseUrl" to v.localBaseUrl,
+            "providerBModel" to v.providerBModel, "coreProvider" to v.coreProvider,
+            "localBaseUrl" to v.localBaseUrl, "localApiKey" to v.localApiKey,
             "localModel" to v.localModel
         ).forEach { (key, value) -> j.put(key, value) }
         j.put("ttsSpeed", v.ttsSpeed.toDouble()).put("wakeSensitivity", v.wakeSensitivity.toDouble())
