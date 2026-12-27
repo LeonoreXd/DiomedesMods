@@ -1,12 +1,13 @@
-# Diomedes v5.5 update
+# Update Notes — v5.7
 
-Apply this patch from the repository root.
+## Stage 1: Core Intelligence & Natural Language Task Execution
 
-New AI GitHub tools:
-- github_read: inspect repository files and folders.
-- github_write: create or update a text file and create a Git commit.
-- github_create_branch: create a branch from the configured branch.
+This patch updates the agent instruction policy, final-response sanitation, natural-language fast-path routing, and bounded multi-step tool execution. It does not yet implement the later visual-perception, full task persistence/recovery, always-listening, or root-bridge stages.
 
-Write and branch actions require an explicit user confirmation in chat. Configure a fine-grained GitHub token with Contents read/write permission for the selected repository. Keep the token private.
+## Install
 
-This patch does not add OAuth browser sign-in, pull-request creation, GitHub Actions log retrieval, or full local git command execution. Those are future extensions. Build and device testing are required.
+Extract this ZIP at the repository root, then build and test on the target Android device.
+
+## Validation
+
+ZIP integrity and source-level structural checks were performed. A full Android Gradle build and on-device test have not been performed in this environment.

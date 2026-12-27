@@ -1,5 +1,6 @@
 package com.leonoremods.diomedes.data
 
+import com.leonoremods.diomedes.core.AgentRuntime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -101,7 +102,8 @@ class ChatRepository {
                 "Buat branch baru dari branch yang dikonfigurasi. Memerlukan konfirmasi pengguna.",
                 "branch" to "string"))
         }
-        repeat(12) {
+        var totalToolCalls = 0
+        repeat(AgentRuntime.MAX_TOOL_ROUNDS) {
             currentCoroutineContext().ensureActive()
             val payload = JSONObject()
                 .put("model", core.model)
@@ -125,17 +127,23 @@ class ChatRepository {
                     ?: throw IllegalStateException("Format respons API tidak dikenali.")
                 val calls = message.optJSONArray("tool_calls")
                 if (calls == null || calls.length() == 0) {
-                    val primary = message.optString("content").takeIf { !message.isNull("content") && it.isNotBlank() }
+                    val primaryRaw = message.optString("content").takeIf { !message.isNull("content") && it.isNotBlank() }
                         ?: "Model mengembalikan respons kosong."
-                    return@withContext if (settings.useProviderBReview && settings.providerBApiKey.isNotBlank()) {
-                        runCatching { reviewWithProviderB(settings, history, primary) }
-                            .getOrElse { "$primary\n\n[Catatan: review Provider B gagal: ${it.message}]" }
+                    val primary = AgentRuntime.finalOnly(primaryRaw)
+                    val reviewed = if (settings.useProviderBReview && settings.providerBApiKey.isNotBlank()) {
+                        runCatching { cleanReviewerOutput(reviewWithProviderB(settings, history, primary), primary) }
+                            .getOrDefault(primary)
                     } else primary
+                    return@withContext AgentRuntime.finalOnly(reviewed)
                 }
                 val assistantMessage = JSONObject().put("role", "assistant").put("tool_calls", calls)
                 message.opt("content")?.let { assistantMessage.put("content", it) }
                 messages.put(assistantMessage)
                 for (i in 0 until calls.length()) {
+                    totalToolCalls++
+                    if (totalToolCalls > AgentRuntime.MAX_TOOL_CALLS) {
+                        throw IllegalStateException("Batas tindakan agent tercapai. Tugas dihentikan agar tidak berjalan tanpa kendali.")
+                    }
                     val call = calls.optJSONObject(i) ?: continue
                     val function = call.optJSONObject("function") ?: continue
                     val name = function.optString("name")
@@ -151,15 +159,28 @@ class ChatRepository {
                 }
             }
         }
-        throw IllegalStateException("AI terlalu banyak melakukan pemanggilan tool. Coba perintah yang lebih sederhana.")
+        throw IllegalStateException("Agent mencapai batas langkah. Tugas dihentikan dengan aman; pecah tugas menjadi beberapa bagian jika masih diperlukan.")
+    }
+
+    /** Remove legacy reviewer commentary if a model ignores the final-only instruction. */
+    private fun cleanReviewerOutput(raw: String, fallback: String): String {
+        val text = raw.trim()
+        val markers = listOf("Berikut jawaban tanpa perubahan besar:", "Berikut jawaban final:", "Jawaban akhir:")
+        val marker = markers.firstOrNull { text.contains(it, ignoreCase = true) }
+        val cleaned = if (marker != null) text.substringAfter(marker).trim() else text
+        val looksLikeAudit = cleaned.startsWith("Telah saya periksa", true) ||
+            cleaned.startsWith("Saya telah memeriksa", true) ||
+            cleaned.startsWith("Jawaban utama relevan", true) ||
+            cleaned.startsWith("Catatan kecil", true)
+        return if (looksLikeAudit || cleaned.isBlank()) fallback else cleaned
     }
 
     /** Provider B reviews the primary answer; it cannot execute tools or change device state. */
     private fun reviewWithProviderB(settings: AiSettings, history: List<ChatMessage>, answer: String): String {
         val recent = history.takeLast(8).joinToString("\n") { "${it.role}: ${it.content.take(2500)}" }
-        val prompt = "Periksa jawaban AI utama terhadap percakapan. Pertahankan bahasa pengguna. Koreksi kesalahan faktual/teknis, tandai ketidakpastian, jangan mengarang. Jika sudah baik, kembalikan jawaban tanpa perubahan besar. Jangan menjalankan tool.\n\nPercakapan:\n$recent\n\nJawaban utama:\n$answer"
+        val prompt = "Tugas: perbaiki hanya kesalahan faktual atau teknis pada DRAF. Keluarkan HANYA teks jawaban final untuk pengguna. DILARANG menyebut proses pemeriksaan, evaluasi, reviewer, catatan kecil, penilaian kualitas, atau membandingkan jawaban. Jika draf sudah benar, keluarkan draf itu saja tanpa pengantar. Pertahankan bahasa pengguna. Jangan mengarang dan jangan menjalankan tool.\n\nPercakapan:\n$recent\n\nJawaban utama:\n$answer"
         return postChat(settings.providerBBaseUrl, settings.providerBApiKey, settings.providerBModel,
-            JSONArray().put(JSONObject().put("role", "system").put("content", "Kamu reviewer independen Diomedes.")).put(
+            JSONArray().put(JSONObject().put("role", "system").put("content", "Kamu editor jawaban akhir Diomedes. Output hanya jawaban final yang siap dikirim kepada pengguna. Tidak ada laporan review atau penjelasan proses internal.")).put(
                 JSONObject().put("role", "user").put("content", prompt)), 0.2)
     }
 
@@ -206,7 +227,13 @@ class ChatRepository {
     }
 
     private fun toolDefinitions() = baseTools()
-        .put(tool("scroll", "Scroll layar aplikasi yang terbuka.", "direction" to "string", "times" to "integer"))
+        .put(tool("web_search", "Cari informasi terbaru di web. Gunakan untuk berita, harga, jadwal, dan fakta yang dapat berubah. Parameter query adalah kata kunci pencarian.", "query" to "string", "limit" to "integer"))
+        .put(tool("web_open", "Baca isi halaman web berdasarkan URL http/https. Gunakan setelah web_search untuk memeriksa sumber.", "url" to "string"))
+        .put(tool("scroll", "Gulir layar ke atas atau bawah.", "direction" to "string", "times" to "integer"))
+        .put(tool("swipe", "Geser layar ke kiri, kanan, atas, atau bawah.", "direction" to "string"))
+        .put(tool("open_notifications", "Buka panel notifikasi Android."))
+        .put(tool("open_quick_settings", "Buka panel Quick Settings Android untuk Wi-Fi, Bluetooth, dan kontrol cepat."))
+        .put(tool("recents", "Tampilkan aplikasi terbaru / recent apps."))
         .put(tool("tap", "Tekan elemen berdasarkan teks yang terlihat.", "text" to "string"))
         .put(tool("long_press", "Tekan lama elemen berdasarkan teks.", "text" to "string"))
         .put(tool("enter_text", "Isi teks ke kolom input.", "text" to "string"))
