@@ -52,6 +52,43 @@ class GitHub(private val config: AiSettings) {
         return data.toString(Charsets.UTF_8).take(60_000)
     }
 
+
+    /** Create or update one text file. Existing files are fetched first to obtain their blob SHA. */
+    fun writeFile(path: String, content: String, message: String): String {
+        val clean = path.trim('/')
+        require(clean.isNotBlank() && !clean.split('/').any { it == ".." } &&
+            '?' !in clean && '#' !in clean && '\\' !in clean) { "Path file tidak valid." }
+        require(content.length <= 500_000) { "File terlalu besar untuk penulisan langsung (maksimum 500 KB)." }
+        require(message.isNotBlank()) { "Pesan commit wajib diisi." }
+
+        val encoded = clean.split('/').joinToString("/") { android.net.Uri.encode(it) }
+        val existing = runCatching {
+            JSONObject(call("/contents/$encoded?ref=${android.net.Uri.encode(config.githubBranch)}"))
+                .optString("sha").takeIf { it.isNotBlank() }
+        }.getOrNull()
+
+        val body = JSONObject()
+            .put("message", message)
+            .put("content", android.util.Base64.encodeToString(content.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP))
+            .put("branch", config.githubBranch)
+        if (existing != null) body.put("sha", existing)
+        val result = JSONObject(call("/contents/$encoded", "PUT", body))
+        val commitSha = result.optJSONObject("commit")?.optString("sha").orEmpty()
+        return "File $clean berhasil ${if (existing == null) "dibuat" else "diperbarui"} pada $repo (${config.githubBranch}). Commit: ${commitSha.take(12)}"
+    }
+
+    /** Create a branch from the configured base branch. */
+    fun createBranch(name: String): String {
+        val clean = name.trim()
+        require(clean.matches(Regex("[A-Za-z0-9._/-]{1,120}")) && !clean.contains("..")) { "Nama branch tidak valid." }
+        val source = JSONObject(call("/git/ref/heads/${android.net.Uri.encode(config.githubBranch)}"))
+            .getJSONObject("object").getString("sha")
+        call("/git/refs", "POST", JSONObject()
+            .put("ref", "refs/heads/$clean")
+            .put("sha", source))
+        return "Branch $clean berhasil dibuat dari ${config.githubBranch}."
+    }
+
     /** Adds or overwrites the files in one commit. */
     fun push(files: Map<String, String>, folder: String, message: String): String {
         require(files.isNotEmpty()) { "Tidak ada file teks untuk dikirim." }

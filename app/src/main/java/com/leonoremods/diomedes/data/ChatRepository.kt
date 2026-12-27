@@ -91,8 +91,16 @@ class ChatRepository {
             }
         }
         val tools = if (settings.enableAiActions) toolDefinitions().put(fileTool()) else JSONArray().put(fileTool())
-        if (settings.githubToken.isNotBlank()) tools.put(tool("github_read",
-            "Baca file atau daftar folder di repo GitHub pengguna. Path kosong = root.", "path" to "string"))
+        if (settings.githubToken.isNotBlank()) {
+            tools.put(tool("github_read",
+                "Baca file atau daftar folder di repo GitHub pengguna. Path kosong = root.", "path" to "string"))
+            tools.put(tool("github_write",
+                "Buat atau perbarui satu file teks di repository GitHub pada branch yang dikonfigurasi. Tindakan ini akan membuat commit dan memerlukan konfirmasi pengguna.", 
+                "path" to "string", "content" to "string", "message" to "string"))
+            tools.put(tool("github_create_branch",
+                "Buat branch baru dari branch yang dikonfigurasi. Memerlukan konfirmasi pengguna.",
+                "branch" to "string"))
+        }
         repeat(12) {
             currentCoroutineContext().ensureActive()
             val payload = JSONObject()

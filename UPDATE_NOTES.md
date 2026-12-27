@@ -1,13 +1,12 @@
-# Diomedes v5.4 Core Selection Update
+# Diomedes v5.5 update
 
-This patch keeps the release at v5.4 and increments Android versionCode to 12.
+Apply this patch from the repository root.
 
-Core AI options:
-- Auto: automatically uses the only configured and ready endpoint. If multiple endpoints are ready, asks the user to select one; it does not silently default to Provider A.
-- Provider A: uses Provider A Base URL, API Key, and Model ID.
-- Provider B: uses Provider B Base URL, API Key, and Model ID.
-- Local: uses Local Base URL and Model ID; API Key is optional for local servers that require authentication.
+New AI GitHub tools:
+- github_read: inspect repository files and folders.
+- github_write: create or update a text file and create a Git commit.
+- github_create_branch: create a branch from the configured branch.
 
-Provider B review and Local planner are optional collaborators. They do not determine the Core unless selected as Core AI.
+Write and branch actions require an explicit user confirmation in chat. Configure a fine-grained GitHub token with Contents read/write permission for the selected repository. Keep the token private.
 
-Apply from the repository root. Build and device test are still required.
+This patch does not add OAuth browser sign-in, pull-request creation, GitHub Actions log retrieval, or full local git command execution. Those are future extensions. Build and device testing are required.
