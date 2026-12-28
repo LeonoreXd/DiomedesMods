@@ -12,8 +12,8 @@ android {
         applicationId = "com.leonoremods.diomedes"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "5.8"
+        versionCode = 20
+        versionName = "5.9"
     }
 
     buildFeatures {

@@ -38,6 +38,7 @@ data class AiSettings(
     val wakeAliases: String = "hey dio meads, hey dio medes, hey dio me these",
     val wakeSensitivity: Float = 0.6f,
     val wakeEngine: String = "vosk",
+    val jarvisMode: Boolean = false,
     val automationEnabled: Boolean = false,
     val githubToken: String = "",
     val githubRepo: String = "",
@@ -96,6 +97,7 @@ class SecureSettings(context: Context) {
                 wakeAliases = s("wakeAliases", d.wakeAliases),
                 wakeSensitivity = f("wakeSensitivity", d.wakeSensitivity),
                 wakeEngine = s("wakeEngine", "vosk"),
+                jarvisMode = j.optBoolean("jarvisMode", false),
                 automationEnabled = j.optBoolean("automationEnabled", false),
                 githubToken = s("githubToken", ""),
                 githubRepo = s("githubRepo", ""),
@@ -133,7 +135,7 @@ class SecureSettings(context: Context) {
             "localBaseUrl" to v.localBaseUrl, "localApiKey" to v.localApiKey,
             "localModel" to v.localModel
         ).forEach { (key, value) -> j.put(key, value) }
-        j.put("ttsSpeed", v.ttsSpeed.toDouble()).put("wakeSensitivity", v.wakeSensitivity.toDouble())
+        j.put("ttsSpeed", v.ttsSpeed.toDouble()).put("wakeSensitivity", v.wakeSensitivity.toDouble()).put("jarvisMode", v.jarvisMode)
         j.put("automationEnabled", v.automationEnabled).put("speakReplies", v.speakReplies)
         j.put("enableAiActions", v.enableAiActions)
         j.put("useProviderBReview", v.useProviderBReview).put("useLocalPlanner", v.useLocalPlanner)

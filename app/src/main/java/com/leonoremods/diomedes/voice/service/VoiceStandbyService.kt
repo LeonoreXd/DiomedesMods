@@ -23,6 +23,8 @@ import com.leonoremods.diomedes.core.Assistant
 import com.leonoremods.diomedes.data.AiSettings
 import com.leonoremods.diomedes.data.SecureSettings
 import com.leonoremods.diomedes.voice.VoiceController
+import com.leonoremods.diomedes.voice.assistant.commandAfterName
+import com.leonoremods.diomedes.voice.assistant.listenSuspend
 import com.leonoremods.diomedes.voice.stt.HttpStt
 import com.leonoremods.diomedes.voice.tts.Speaker
 import com.leonoremods.diomedes.voice.wakeword.SherpaModelStore
@@ -59,7 +61,7 @@ class VoiceStandbyService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> start()
-            ACTION_TALK -> if (running) {
+            ACTION_TALK -> if (running && audioThread != null) {
                 job?.cancel()
                 systemVoice?.stop()
                 speaker?.stop()
@@ -83,6 +85,10 @@ class VoiceStandbyService : Service() {
             if (Build.VERSION.SDK_INT >= 30) startForeground(ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
             else startForeground(ID, notification())
             val config = SecureSettings(this).load()
+            if (config.jarvisMode) {
+                startJarvis()
+                return
+            }
             val sherpa = config.wakeEngine == "sherpa"
             val installed = if (sherpa) SherpaModelStore.isInstalled(this) else VoskModelStore.isInstalled(this)
             if (!installed) {
@@ -111,6 +117,40 @@ class VoiceStandbyService : Service() {
             }.apply { start() }
         } catch (e: Throwable) {
             fail("SERVICE ERROR: ${e.message}")
+        }
+    }
+
+    /** Hands-free without a wake model: keep using the phone's recognizer and react to the name. */
+    private fun startJarvis() {
+        speaker = Speaker(this)
+        wakeLock = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "diomedes:jarvis").apply { acquire(4 * 60 * 60 * 1000L) }
+        running = true
+        Assistant.standby.value = true
+        val voice = VoiceController(this)
+        systemVoice = voice
+        job = scope.launch {
+            var awaiting = false // the name was said alone, so the next sentence is the command
+            while (running) {
+                Assistant.status.value = if (awaiting) "YA? SILAKAN…" else "MODE JARVIS · panggil Diomedes"
+                val text = voice.listenSuspend {}
+                if (text == null) {
+                    awaiting = false
+                    kotlinx.coroutines.delay(700)
+                    continue
+                }
+                Assistant.status.value = "DENGAR: ${text.take(60)}"
+                val command = commandAfterName(text) ?: if (awaiting) text else null
+                if (command == null) continue
+                val config = SecureSettings(this@VoiceStandbyService).load()
+                awaiting = command.isEmpty()
+                if (awaiting) say("Ya?", config)
+                else {
+                    Assistant.status.value = "THINKING"
+                    val answer = Assistant.ask(this@VoiceStandbyService, command, config)
+                    if (config.speakReplies) say(answer, config)
+                }
+            }
         }
     }
 

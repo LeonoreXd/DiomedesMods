@@ -183,6 +183,16 @@ internal fun SettingsScreen(modifier: Modifier, current: AiSettings, onBack: () 
                     }
                     Text("Keamanan v5.3: ZIP hanya boleh berisi manifest.json dan SKILL.md serta aset data. Script/executable ditolak dan tidak pernah dijalankan.", fontSize = 10.sp)
 
+                    Section("ASISTEN DEFAULT · JARVIS")
+                    OutlinedButton(onClick = {
+                        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS))
+                    }) { Text("Jadikan asisten default") }
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(checked = c.jarvisMode, onCheckedChange = { c = c.copy(jarvisMode = it) })
+                        Text("Mode Jarvis (hands-free, pakai STT HP)", fontSize = 12.sp)
+                    }
+                    Text("Mode Jarvis bisa berbunyi berulang, lebih boros baterai, dan suara bisa diproses server Google. Matikan lalu nyalakan standby setelah mengubahnya.", fontSize = 10.sp)
+
                     Section("WAKE WORD · ENGINE (TES)")
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("vosk", "sherpa").forEach { name ->

@@ -1,5 +1,6 @@
 package com.leonoremods.diomedes.voice
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -64,7 +65,7 @@ class VoiceController(context: Context) : TextToSpeech.OnInitListener {
             return
         }
         recognizer?.destroy()
-        recognizer = SpeechRecognizer.createSpeechRecognizer(appContext).also { sr ->
+        recognizer = newRecognizer().also { sr ->
             sr.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) { onStatus?.invoke(if (wakeMode) "Mendengarkan Hey Diomedes…" else "Mendengarkan…") }
                 override fun onBeginningOfSpeech() {}
@@ -88,6 +89,17 @@ class VoiceController(context: Context) : TextToSpeech.OnInitListener {
             }
             sr.startListening(intent)
         }
+    }
+
+    private fun newRecognizer(): SpeechRecognizer {
+        val services = appContext.packageManager
+            .queryIntentServices(Intent("android.speech.RecognitionService"), 0)
+            .map { it.serviceInfo }.filter { it.packageName != appContext.packageName }
+        val pick = services.firstOrNull { it.packageName == "com.google.android.googlequicksearchbox" }
+            ?: services.firstOrNull { it.packageName == "com.google.android.tts" }
+            ?: services.firstOrNull()
+        return if (pick == null) SpeechRecognizer.createSpeechRecognizer(appContext)
+        else SpeechRecognizer.createSpeechRecognizer(appContext, ComponentName(pick.packageName, pick.name))
     }
 
     fun destroy() {

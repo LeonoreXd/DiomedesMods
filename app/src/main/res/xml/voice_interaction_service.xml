@@ -1,0 +1,5 @@
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="com.leonoremods.diomedes.voice.assistant.DiomedesSessionService"
+    android:recognitionService="com.leonoremods.diomedes.voice.assistant.DiomedesRecognitionService"
+    android:settingsActivity="com.leonoremods.diomedes.MainActivity"
+    android:supportsAssist="true" />

@@ -1,3 +1,8 @@
+# v5.9
+
+- Bisa dijadikan asisten default (VoiceInteractionService).
+- Mode Jarvis hands-free dengan STT HP.
+
 # v5.8 (percobaan)
 
 - Pilihan engine wake word "sherpa" multibahasa; Vosk tetap default.
