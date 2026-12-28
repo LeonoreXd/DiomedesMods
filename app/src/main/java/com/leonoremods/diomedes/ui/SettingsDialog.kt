@@ -28,6 +28,7 @@ import com.leonoremods.diomedes.data.GitHub
 import com.leonoremods.diomedes.voice.stt.HttpStt
 import com.leonoremods.diomedes.voice.tts.Speaker
 import com.leonoremods.diomedes.voice.wakeword.VoskModelStore
+import com.leonoremods.diomedes.voice.wakeword.SherpaModelStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import com.leonoremods.diomedes.core.Assistant
@@ -181,6 +182,23 @@ internal fun SettingsScreen(modifier: Modifier, current: AiSettings, onBack: () 
                         }
                     }
                     Text("Keamanan v5.3: ZIP hanya boleh berisi manifest.json dan SKILL.md serta aset data. Script/executable ditolak dan tidak pernah dijalankan.", fontSize = 10.sp)
+
+                    Section("WAKE WORD · ENGINE (TES)")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("vosk", "sherpa").forEach { name ->
+                            FilterChip(selected = c.wakeEngine == name, onClick = { c = c.copy(wakeEngine = name) },
+                                label = { Text(name, fontSize = 11.sp) })
+                        }
+                    }
+                    if (c.wakeEngine == "sherpa") {
+                        Text("Model multibahasa ±260 MB. Download dan ekstrak bisa beberapa menit: tetap di halaman ini. Kosongkan alias, lalu SAVE.", fontSize = 10.sp)
+                        OutlinedButton(enabled = !loading, onClick = {
+                            task("Download model besar") {
+                                withContext(Dispatchers.IO) { SherpaModelStore.download(context) }
+                                "Model besar terpasang. Tekan SAVE."
+                            }
+                        }) { Text(if (SherpaModelStore.isInstalled(context)) "Download ulang model besar" else "Download model besar") }
+                    }
 
                     Section("WAKE WORD · VOSK OFFLINE")
                     Text(if (installed) "Model terpasang." else "Model belum ada (±40 MB, sekali download).", fontSize = 11.sp)

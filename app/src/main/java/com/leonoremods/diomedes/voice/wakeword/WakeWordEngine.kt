@@ -41,23 +41,11 @@ class VoskWakeWord(context: Context, phrase: String, aliases: String, sensitivit
         val hit = words.indices.any { start ->
             (1..4).any { size ->
                 val part = words.drop(start).take(size).joinToString("")
-                targets.any { similarity(part, it) >= threshold }
+                targets.any { wakeSimilarity(part, it) >= threshold }
             }
         }
         if (hit) reset()
         return hit
-    }
-
-    private fun similarity(a: String, b: String): Float {
-        if (a.isEmpty()) return 0f
-        var row = IntArray(b.length + 1) { it }
-        for (i in 1..a.length) {
-            val next = IntArray(b.length + 1)
-            next[0] = i
-            for (j in 1..b.length) next[j] = minOf(next[j - 1] + 1, row[j] + 1, row[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
-            row = next
-        }
-        return 1f - row[b.length].toFloat() / maxOf(a.length, b.length)
     }
 
     override fun reset() {
@@ -68,6 +56,18 @@ class VoskWakeWord(context: Context, phrase: String, aliases: String, sensitivit
         recognizer.close()
         model.close()
     }
+}
+
+internal fun wakeSimilarity(a: String, b: String): Float {
+    if (a.isEmpty()) return 0f
+    var row = IntArray(b.length + 1) { it }
+    for (i in 1..a.length) {
+        val next = IntArray(b.length + 1)
+        next[0] = i
+        for (j in 1..b.length) next[j] = minOf(next[j - 1] + 1, row[j] + 1, row[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+        row = next
+    }
+    return 1f - row[b.length].toFloat() / maxOf(a.length, b.length)
 }
 
 object VoskModelStore {

@@ -25,6 +25,8 @@ import com.leonoremods.diomedes.data.SecureSettings
 import com.leonoremods.diomedes.voice.VoiceController
 import com.leonoremods.diomedes.voice.stt.HttpStt
 import com.leonoremods.diomedes.voice.tts.Speaker
+import com.leonoremods.diomedes.voice.wakeword.SherpaModelStore
+import com.leonoremods.diomedes.voice.wakeword.SherpaWakeWord
 import com.leonoremods.diomedes.voice.wakeword.VoskModelStore
 import com.leonoremods.diomedes.voice.wakeword.VoskWakeWord
 import com.leonoremods.diomedes.voice.wakeword.WakeWordEngine
@@ -80,19 +82,33 @@ class VoiceStandbyService : Service() {
                 NotificationChannel(CHANNEL, "Diomedes Voice", NotificationManager.IMPORTANCE_LOW))
             if (Build.VERSION.SDK_INT >= 30) startForeground(ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
             else startForeground(ID, notification())
-            if (!VoskModelStore.isInstalled(this)) {
+            val config = SecureSettings(this).load()
+            val sherpa = config.wakeEngine == "sherpa"
+            val installed = if (sherpa) SherpaModelStore.isInstalled(this) else VoskModelStore.isInstalled(this)
+            if (!installed) {
                 fail("DOWNLOAD MODEL WAKE WORD DI SETTINGS")
                 return
             }
-            val config = SecureSettings(this).load()
-            val engine = VoskWakeWord(this, config.wakePhrase, config.wakeAliases, config.wakeSensitivity)
             speaker = Speaker(this)
             wakeLock = getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "diomedes:standby").apply { acquire(4 * 60 * 60 * 1000L) }
             running = true
             Assistant.standby.value = true
             Assistant.status.value = "STANDBY LISTENING"
-            audioThread = Thread { listen(engine) }.apply { start() }
+            if (sherpa) Assistant.status.value = "MEMUAT MODEL BESAR…"
+            // Loading the model takes seconds, so it happens off the main thread.
+            audioThread = Thread {
+                try {
+                    val engine: WakeWordEngine =
+                        if (sherpa) SherpaWakeWord(this, config.wakePhrase, config.wakeAliases, config.wakeSensitivity)
+                        else VoskWakeWord(this, config.wakePhrase, config.wakeAliases, config.wakeSensitivity)
+                    if (sherpa) Assistant.status.value = "STANDBY LISTENING"
+                    listen(engine)
+                } catch (e: Throwable) {
+                    Assistant.status.value = "VOICE ERROR: ${e.message}".take(100)
+                    stopSelf()
+                }
+            }.apply { start() }
         } catch (e: Throwable) {
             fail("SERVICE ERROR: ${e.message}")
         }

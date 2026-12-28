@@ -1,3 +1,7 @@
+# v5.8 (percobaan)
+
+- Pilihan engine wake word "sherpa" multibahasa; Vosk tetap default.
+
 # v5.7.5
 
 - "Tik Tok" sekarang cocok dengan aplikasi TikTok.

@@ -12,8 +12,8 @@ android {
         applicationId = "com.leonoremods.diomedes"
         minSdk = 26
         targetSdk = 35
-        versionCode = 18
-        versionName = "5.7.5"
+        versionCode = 19
+        versionName = "5.8"
     }
 
     buildFeatures {
@@ -53,6 +53,18 @@ dependencies {
 
     implementation("net.java.dev.jna:jna:5.18.1@aar")
     implementation("com.alphacephei:vosk-android:0.3.75@aar")
+
+    // sherpa-onnx is not on Maven Central; fetch the official release AAR once.
+    val sherpa = file("libs/sherpa-onnx.aar")
+    if (!sherpa.exists()) {
+        sherpa.parentFile.mkdirs()
+        val part = file("libs/sherpa-onnx.part")
+        uri("https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.40/sherpa-onnx-static-link-onnxruntime-1.12.40.aar")
+            .toURL().openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+        check(part.renameTo(sherpa)) { "Gagal menyimpan sherpa-onnx.aar" }
+    }
+    implementation(files("libs/sherpa-onnx.aar"))
+    implementation("org.apache.commons:commons-compress:1.27.1")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
