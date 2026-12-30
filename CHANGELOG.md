@@ -1,3 +1,8 @@
+# v5.91
+
+- STT HP id-ID jadi pendengar utama (Vosk dan sherpa tetap ada).
+- Nama dicari di beberapa hasil dengar, dengan bias kata Diomedes.
+
 # v5.9
 
 - Bisa dijadikan asisten default (VoiceInteractionService).

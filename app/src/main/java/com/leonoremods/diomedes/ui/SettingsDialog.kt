@@ -189,7 +189,7 @@ internal fun SettingsScreen(modifier: Modifier, current: AiSettings, onBack: () 
                     }) { Text("Jadikan asisten default") }
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Checkbox(checked = c.jarvisMode, onCheckedChange = { c = c.copy(jarvisMode = it) })
-                        Text("Mode Jarvis (hands-free, pakai STT HP)", fontSize = 12.sp)
+                        Text("Pendengar utama: STT HP Indonesia (Mode Jarvis)", fontSize = 12.sp)
                     }
                     Text("Mode Jarvis bisa berbunyi berulang, lebih boros baterai, dan suara bisa diproses server Google. Matikan lalu nyalakan standby setelah mengubahnya.", fontSize = 10.sp)
 

@@ -3,12 +3,14 @@ package com.leonoremods.diomedes.voice
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import java.util.Locale
+import com.leonoremods.diomedes.voice.assistant.commandAfterName
 
 class VoiceController(context: Context) : TextToSpeech.OnInitListener {
     private val appContext = context.applicationContext
@@ -76,8 +78,10 @@ class VoiceController(context: Context) : TextToSpeech.OnInitListener {
                     if (wakeMode) startRecognition() else onStatus?.invoke("Voice error ($error)")
                 }
                 override fun onResults(results: Bundle?) {
-                    val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                    if (phrase.isNotBlank()) onText?.invoke(phrase) else if (wakeMode) startRecognition()
+                    val options = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                    val phrase = options.firstOrNull { commandAfterName(it) != null } ?: options.firstOrNull().orEmpty()
+                    if (phrase.isNotBlank()) onText?.invoke(phrase)
+                    else if (wakeMode) startRecognition() else onStatus?.invoke("Voice error (kosong)")
                 }
                 override fun onPartialResults(partialResults: Bundle?) {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -86,6 +90,12 @@ class VoiceController(context: Context) : TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID")
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "id-ID")
+                // Ask for alternatives so the name can be found even when it is not the first guess.
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+                if (Build.VERSION.SDK_INT >= 33) {
+                    putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, arrayListOf("Diomedes"))
+                }
             }
             sr.startListening(intent)
         }
