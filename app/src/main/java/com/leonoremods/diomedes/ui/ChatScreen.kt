@@ -176,8 +176,8 @@ internal fun ChatScreen(modifier: Modifier, config: AiSettings, messages: List<C
             items(messages) { message ->
                 val mine = message.role == "user"
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
-                    Column(Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(16.dp))
-                        .background(if (mine) Color(0xFF35151D) else Color(0xFF17171E)).padding(13.dp)) {
+                    Column(Modifier.then(if (mine) Modifier.widthIn(max = 320.dp) else Modifier.fillMaxWidth()).clip(RoundedCornerShape(16.dp))
+                        .background(if (mine) Color(0xFF35151D) else Color.Transparent).padding(if (mine) 13.dp else 4.dp)) {
                         Text(if (mine) "YOU" else "DIOMEDES", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(4.dp))
                         message.attachmentNames.forEach { Text("📎 $it", color = Faded, fontSize = 12.sp) }

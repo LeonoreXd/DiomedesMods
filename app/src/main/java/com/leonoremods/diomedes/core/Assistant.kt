@@ -89,6 +89,9 @@ object Assistant {
             status.value = "EXECUTING ${name.uppercase()}"
             val automation = listOf("scroll", "swipe", "tap", "long_press", "back", "home", "recents", "open_notifications", "open_quick_settings", "read_screen", "enter_text")
             when {
+                name == "run_script" -> runScript(context, args, confirmed)
+                name == "open_app" && bankingKeywords.any { args.optString("app").contains(it, true) } ->
+                    "Diomedes tidak mengontrol aplikasi perbankan."
                 name == "create_file" -> createFile(context, args)
                 name == "github_read" -> withContext(Dispatchers.IO) { GitHub(config).read(args.optString("path")) }
                 name == "web_search" -> withContext(Dispatchers.IO) { WebAccess.search(args.optString("query"), args.optInt("limit", 6)) }
@@ -134,6 +137,35 @@ object Assistant {
             }
         }
 
+    private fun runScript(context: Context, args: JSONObject, confirmed: Boolean): String {
+        val lang = args.optString("language").lowercase()
+        val code = args.optString("code")
+        if (lang != "sh" && lang != "python") return "Bahasa script harus sh atau python."
+        if (code.isBlank() || code.length > 8000) return "Script kosong atau terlalu panjang (maks 8000 karakter)."
+        if (Regex("\\brm\\b|\\bsudo\\b|\\bsu\\b|curl|wget|pip|chmod|mkfs|\\bdd\\b|/sdcard|/storage").containsMatchIn(code))
+            return "Script ditolak: berisi perintah yang dilarang."
+        if (!confirmed) {
+            pending = "run_script" to args
+            return "BUTUH KONFIRMASI: tampilkan script ini ke pengguna dan minta jawab 'ya' untuk menjalankannya:\n$code"
+        }
+        val ext = if (lang == "python") "py" else "sh"
+        val runner = if (lang == "python") "python3" else "sh"
+        val encoded = android.util.Base64.encodeToString(code.toByteArray(), android.util.Base64.NO_WRAP)
+        val cmd = "mkdir -p ~/diomedes && echo $encoded | base64 -d > ~/diomedes/run.$ext && timeout 30 $runner ~/diomedes/run.$ext"
+        val intent = Intent("com.termux.RUN_COMMAND")
+            .setClassName("com.termux", "com.termux.app.RunCommandService")
+            .putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/sh")
+            .putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-c", cmd))
+            .putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
+        return try {
+            context.startService(intent)
+            java.io.File(context.filesDir, "script.log").appendText("${System.currentTimeMillis()} $lang ${code.length} karakter\n")
+            "Script dikirim ke Termux (batas 30 detik). Output belum tampil di chat; cek Termux."
+        } catch (e: Exception) {
+            "Gagal menjalankan: pastikan Termux terpasang dan 'Allow external apps' aktif. (${e.message})"
+        }
+    }
+
     private suspend fun createFile(context: Context, args: JSONObject): String {
         val array = args.optJSONArray("files") ?: return "Parameter files kosong."
         val files = (0 until array.length()).mapNotNull { array.optJSONObject(it) }
@@ -175,3 +207,6 @@ object Assistant {
         } catch (e: ActivityNotFoundException) { "Gagal membuka: ${e.message}" }
     }
 }
+
+/** Apps Diomedes never opens or automates. */
+internal val bankingKeywords = listOf("bca", "bri", "mandiri", "bni", "bank", "jago", "gopay", "ovo", "dana", "seabank")

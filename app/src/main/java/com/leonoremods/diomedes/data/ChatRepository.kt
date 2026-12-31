@@ -101,6 +101,8 @@ class ChatRepository {
                 "branch" to "string"))
         }
         var totalToolCalls = 0
+        val partial = StringBuilder()
+        var continuations = 0
         repeat(AgentRuntime.MAX_TOOL_ROUNDS) {
             currentCoroutineContext().ensureActive()
             val payload = JSONObject()
@@ -127,7 +129,17 @@ class ChatRepository {
                     ?: throw IllegalStateException("Format respons API tidak dikenali.")
                 val calls = message.optJSONArray("tool_calls")
                 if (calls == null || calls.length() == 0) {
-                    val primaryRaw = message.optString("content").takeIf { !message.isNull("content") && it.isNotBlank() }
+                    val finish = JSONObject(body).optJSONArray("choices")?.optJSONObject(0)?.optString("finish_reason").orEmpty()
+                    val chunk = message.optString("content").takeIf { !message.isNull("content") }.orEmpty()
+                    if (finish == "length" && continuations < 3) {
+                        // Answer was cut by the length limit: ask the same model to continue.
+                        continuations++
+                        partial.append(chunk)
+                        messages.put(JSONObject().put("role", "assistant").put("content", chunk))
+                        messages.put(JSONObject().put("role", "user").put("content", "Lanjutkan tepat dari bagian yang terpotong, tanpa mengulang."))
+                        return@use
+                    }
+                    val primaryRaw = (partial.toString() + chunk).takeIf { it.isNotBlank() }
                         ?: "Model mengembalikan respons kosong."
                     val primary = AgentRuntime.finalOnly(primaryRaw)
                     val reviewed = if (totalToolCalls == 0 && settings.useProviderBReview && settings.providerBApiKey.isNotBlank()) {
@@ -228,6 +240,7 @@ class ChatRepository {
 
     private fun toolDefinitions() = baseTools()
         .put(tool("web_search", "Cari informasi terbaru di web. Gunakan untuk berita, harga, jadwal, dan fakta yang dapat berubah. Parameter query adalah kata kunci pencarian.", "query" to "string", "limit" to "integer"))
+        .put(tool("run_script", "Jalankan script sh atau python di Termux. Setiap script wajib dikonfirmasi pengguna lebih dulu. language: sh atau python. code: isi script.", "language" to "string", "code" to "string"))
         .put(tool("web_open", "Baca isi halaman web berdasarkan URL http/https. Gunakan setelah web_search untuk memeriksa sumber.", "url" to "string"))
         .put(tool("scroll", "Gulir layar ke atas atau bawah.", "direction" to "string", "times" to "integer"))
         .put(tool("swipe", "Geser layar ke kiri, kanan, atas, atau bawah.", "direction" to "string"))

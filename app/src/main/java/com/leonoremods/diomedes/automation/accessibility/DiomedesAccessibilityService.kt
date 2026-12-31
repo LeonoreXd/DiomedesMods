@@ -1,5 +1,7 @@
 package com.leonoremods.diomedes.automation.accessibility
 
+import com.leonoremods.diomedes.core.bankingKeywords
+
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
@@ -23,7 +25,8 @@ class DiomedesAccessibilityService : AccessibilityService() {
     /** Automation is refused inside system settings and permission dialogs. */
     fun blockedScreen(): Boolean {
         val pkg = rootInActiveWindow?.packageName?.toString().orEmpty()
-        return pkg.contains("settings") || pkg.contains("permissioncontroller") || pkg.contains("packageinstaller")
+        return pkg.contains("settings") || pkg.contains("permissioncontroller") || pkg.contains("packageinstaller") ||
+            bankingKeywords.any { pkg.contains(it, true) }
     }
 
     private fun nodes(): List<AccessibilityNodeInfo> {

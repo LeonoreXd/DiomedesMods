@@ -1,3 +1,11 @@
+# v5.94 (percobaan)
+
+- Script sh/python lewat Termux, wajib konfirmasi "ya", batas 30 detik, log run. Output belum tampil di chat.
+- Jawaban terpotong (finish_reason length) dilanjutkan otomatis, maks 3 kali.
+- Bubble dihapus untuk jawaban AI; teks lebar.
+- Aplikasi perbankan tidak bisa dibuka atau diotomatiskan.
+- Belum: suara real-time ala GPT/Claude, output script di chat, konektor universal.
+
 # v5.93
 
 - Pilih model dari halaman chat: daftar diambil dari Base URL + API Key di Settings.
