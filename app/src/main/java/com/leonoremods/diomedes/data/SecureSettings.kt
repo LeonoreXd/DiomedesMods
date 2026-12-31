@@ -38,7 +38,7 @@ data class AiSettings(
     val wakeAliases: String = "hey dio meads, hey dio medes, hey dio me these",
     val wakeSensitivity: Float = 0.6f,
     val wakeEngine: String = "vosk",
-    val jarvisMode: Boolean = true,
+    val jarvisMode: Boolean = false,
     val automationEnabled: Boolean = false,
     val githubToken: String = "",
     val githubRepo: String = "",
@@ -54,6 +54,8 @@ data class AiSettings(
     val localModel: String = "local-model",
     val useProviderBReview: Boolean = false,
     val useLocalPlanner: Boolean = false,
+    // Level berpikir untuk model: low, medium, high. Dikirim sebagai reasoning_effort.
+    val reasoningLevel: String = "high",
     val skillsEnabled: Boolean = true,
     val speakReplies: Boolean = true,
     val enableAiActions: Boolean = true
@@ -97,7 +99,7 @@ class SecureSettings(context: Context) {
                 wakeAliases = s("wakeAliases", d.wakeAliases),
                 wakeSensitivity = f("wakeSensitivity", d.wakeSensitivity),
                 wakeEngine = s("wakeEngine", "vosk"),
-                jarvisMode = j.optBoolean("jarvisMode591", true),
+                jarvisMode = false,
                 automationEnabled = j.optBoolean("automationEnabled", false),
                 githubToken = s("githubToken", ""),
                 githubRepo = s("githubRepo", ""),
@@ -110,6 +112,7 @@ class SecureSettings(context: Context) {
                 localApiKey = s("localApiKey", ""),
                 localModel = s("localModel", d.localModel),
                 useProviderBReview = j.optBoolean("useProviderBReview", false),
+                reasoningLevel = s("reasoningLevel", "high"),
                 useLocalPlanner = j.optBoolean("useLocalPlanner", false),
                 skillsEnabled = j.optBoolean("skillsEnabled", true),
                 speakReplies = j.optBoolean("speakReplies", true),
@@ -138,7 +141,7 @@ class SecureSettings(context: Context) {
         j.put("ttsSpeed", v.ttsSpeed.toDouble()).put("wakeSensitivity", v.wakeSensitivity.toDouble()).put("jarvisMode591", v.jarvisMode)
         j.put("automationEnabled", v.automationEnabled).put("speakReplies", v.speakReplies)
         j.put("enableAiActions", v.enableAiActions)
-        j.put("useProviderBReview", v.useProviderBReview).put("useLocalPlanner", v.useLocalPlanner)
+        j.put("useProviderBReview", v.useProviderBReview).put("reasoningLevel", v.reasoningLevel).put("useLocalPlanner", v.useLocalPlanner)
         j.put("skillsEnabled", v.skillsEnabled)
         prefs.edit().putString("settings", encrypt(j.toString())).apply()
     }

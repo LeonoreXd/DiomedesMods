@@ -1,3 +1,10 @@
+# v5.92 (percobaan)
+
+- Level berpikir low/medium/high (default high), dikirim sebagai reasoning_effort.
+- max_tokens 16000 agar jawaban lebih panjang.
+- Mode Jarvis disembunyikan dari Settings.
+- Belum: balapan draf cepat, lanjutan otomatis jawaban terpotong, pilih model di halaman chat, premium.
+
 # v5.91
 
 - STT HP id-ID jadi pendengar utama (Vosk dan sherpa tetap ada).

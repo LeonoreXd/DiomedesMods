@@ -107,6 +107,8 @@ class ChatRepository {
                 .put("model", core.model)
                 .put("messages", messages)
                 .put("temperature", 0.65)
+                .put("max_tokens", 16000)
+                .also { if (settings.reasoningLevel != "none") it.put("reasoning_effort", settings.reasoningLevel) }
             payload.put("tools", tools).put("tool_choice", "auto")
             val request = Request.Builder()
                 .url(core.baseUrl.trimEnd('/') + "/chat/completions")

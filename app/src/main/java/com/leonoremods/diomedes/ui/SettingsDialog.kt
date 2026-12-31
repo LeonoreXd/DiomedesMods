@@ -183,11 +183,15 @@ internal fun SettingsScreen(modifier: Modifier, current: AiSettings, onBack: () 
                     }
                     Text("Keamanan v5.3: ZIP hanya boleh berisi manifest.json dan SKILL.md serta aset data. Script/executable ditolak dan tidak pernah dijalankan.", fontSize = 10.sp)
 
+                    Section("LEVEL BERPIKIR")
+                    Choice(listOf("low", "medium", "high"), c.reasoningLevel) { c = c.copy(reasoningLevel = it) }
+                    Text("Rendah = cepat, Tinggi = paling teliti. Model yang tidak mendukung akan mengabaikan.", fontSize = 10.sp)
+
                     Section("ASISTEN DEFAULT · JARVIS")
                     OutlinedButton(onClick = {
                         context.startActivity(android.content.Intent(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS))
                     }) { Text("Jadikan asisten default") }
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    if (false) Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Checkbox(checked = c.jarvisMode, onCheckedChange = { c = c.copy(jarvisMode = it) })
                         Text("Pendengar utama: STT HP Indonesia (Mode Jarvis)", fontSize = 12.sp)
                     }
