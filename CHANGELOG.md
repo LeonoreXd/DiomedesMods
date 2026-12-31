@@ -1,3 +1,8 @@
+# v5.93
+
+- Pilih model dari halaman chat: daftar diambil dari Base URL + API Key di Settings.
+- Upaya (Rendah/Sedang/Tinggi) bisa diubah dari halaman chat.
+
 # v5.92 (percobaan)
 
 - Level berpikir low/medium/high (default high), dikirim sebagai reasoning_effort.

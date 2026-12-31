@@ -134,7 +134,7 @@ fun DiomedesApp(
                     },
                     onChat = { tab = "Chat" }
                 )
-                "Chat" -> ChatScreen(Modifier.padding(padding), config, messages, busy) { text, files -> send(text, files) }
+                "Chat" -> ChatScreen(Modifier.padding(padding), config, messages, busy, onConfigChange = { config = it; settings.save(it) }) { text, files -> send(text, files) }
                 "Models" -> ModelTestingScreen(Modifier.padding(padding), config, repo) { updated ->
                     config = updated
                     settings.save(updated)
