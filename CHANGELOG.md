@@ -1,3 +1,10 @@
+# v5.95 (tema pixel, tahap 1)
+
+- Ikon launcher: emblem Pegasus.
+- Latar chat: gradien pixel, grid tipis, bintang piksel.
+- Bubble chat: border bertangga pixel.
+- Belum: tab bar, tombol, orb, dan animasi.
+
 # v5.94 (percobaan)
 
 - Script sh/python lewat Termux, wajib konfirmasi "ya", batas 30 detik, log run. Output belum tampil di chat.

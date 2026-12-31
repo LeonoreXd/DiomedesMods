@@ -22,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -167,7 +168,7 @@ internal fun ChatScreen(modifier: Modifier, config: AiSettings, messages: List<C
         }
     }
 
-    Column(modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+    Column(modifier.fillMaxSize().drawBehind { drawPixelGrid() }.padding(horizontal = 14.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
             ModelChip(config, onConfigChange)
         }
@@ -177,7 +178,7 @@ internal fun ChatScreen(modifier: Modifier, config: AiSettings, messages: List<C
                 val mine = message.role == "user"
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
                     Column(Modifier.then(if (mine) Modifier.widthIn(max = 320.dp) else Modifier.fillMaxWidth()).clip(RoundedCornerShape(16.dp))
-                        .background(if (mine) Color(0xFF35151D) else Color.Transparent).padding(if (mine) 13.dp else 4.dp)) {
+                        .background(if (mine) Color(0xFF2A0F16) else Color.Transparent).pixelBorder(if (mine) Pixel.Crimson else Pixel.Blue).padding(if (mine) 13.dp else 4.dp)) {
                         Text(if (mine) "YOU" else "DIOMEDES", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(4.dp))
                         message.attachmentNames.forEach { Text("📎 $it", color = Faded, fontSize = 12.sp) }
